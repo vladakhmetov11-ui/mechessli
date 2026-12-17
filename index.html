@@ -21,7 +21,7 @@
     ::-webkit-scrollbar-thumb { background: #333; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #4a4a4a; }
 
-    /* Сетка доски 16x16 */
+    /* Сетка доски */
     .board-wrap {
       position: relative;
       width: 100%;
@@ -31,8 +31,8 @@
 
     .chess-grid {
       display: grid;
-      grid-template-columns: repeat(16, minmax(0, 1fr));
-      grid-template-rows: repeat(16, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--board-size, 16), minmax(0, 1fr));
+      grid-template-rows: repeat(var(--board-size, 16), minmax(0, 1fr));
       width: 100%;
       height: 100%;
       border: 1px solid #2e2e2e;
@@ -174,6 +174,20 @@
             class="w-full bg-[#121212] border border-[#333] focus:border-neutral-400 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none transition" />
         </div>
 
+        <div>
+          <label class="block text-xs font-medium text-neutral-400 mb-1.5">Вариант игры</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="variant-fairy" data-variant="fairy"
+              class="variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer">
+              Сказочные 16×16
+            </button>
+            <button type="button" id="variant-classic" data-variant="classic"
+              class="variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer">
+              Обычные 8×8
+            </button>
+          </div>
+        </div>
+
         <button id="btn-create-room"
           class="w-full bg-white text-black hover:bg-neutral-200 font-semibold rounded-lg py-2.5 text-sm transition cursor-pointer">
           Создать комнату
@@ -232,8 +246,12 @@
           <!-- Доска -->
           <div id="board-wrap" class="board-wrap rounded-md overflow-hidden shadow-2xl">
             <div id="board" class="chess-grid"></div>
-            <svg id="arrow-layer" class="arrow-layer" viewBox="0 0 1600 1600" preserveAspectRatio="none"></svg>
+            <svg id="arrow-layer" class="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none"></svg>
           </div>
+        </div>
+        <!-- Нижние координаты -->
+        <div id="coords-bottom" class="text-[10px] text-neutral-500 pt-1 pl-5 w-full max-w-[720px] select-none text-center"></div>
+      </div>
         </div>
         <!-- Нижние координаты (a..p) -->
         <div id="coords-bottom" class="grid grid-cols-16 text-[10px] text-neutral-500 pt-1 pl-5 w-full max-w-[720px] select-none text-center"></div>
@@ -258,7 +276,7 @@
       <div class="bg-[#181818] border border-[#2c2c2c] rounded-xl p-4 space-y-3">
         <div class="flex items-center justify-between">
           <div>
-            <div class="text-[11px] text-neutral-500 uppercase tracking-wider">Комната</div>
+            <div class="text-[11px] text-neutral-500 uppercase tracking-wider">Комната · <span id="game-variant-label" class="text-neutral-300">16×16</span></div>
             <div id="room-code-display" class="text-lg font-bold tracking-widest text-white">—</div>
           </div>
           <div class="flex gap-1.5">
@@ -348,16 +366,22 @@
       F: { name: "Крестоносец", glyph: "⚉", tag: "Кр", rule: "Ходит и рубит на 1 клетку прямо вперёд или по диагонали вперёд." },
       V: { name: "Фланговый страж", glyph: "⛊", tag: "Ф", rule: "Ходит и рубит на 1 клетку вперёд, влево или вправо." },
       O: { name: "Ополченец", glyph: "♙", tag: "О", rule: "Ходит строго на 1 клетку вперёд (без двойного хода), рубит по диагонали вперёд." },
+      K: { name: "Король", glyph: "♚", tag: "Крл", rule: "Ходит на 1 клетку в любую сторону. Также доступна рокировка с ладьёй без шаха и прохода под боем." },
+      Q: { name: "Ферзь", glyph: "♛", tag: "Фрз", rule: "Скользит на любое число свободных клеток по вертикалям, горизонталям и диагоналям." },
+      R: { name: "Ладья", glyph: "♜", tag: "Лд", rule: "Скользит на любое число свободных клеток по вертикали или горизонтали. Участвует в рокировке." },
+      N: { name: "Конь", glyph: "♞", tag: "Кн", rule: "Прыгает буквой «Г» (2 клетки в одном направлении и 1 в перпендикулярном), перепрыгивая фигуры." },
+      T: { name: "Слон", glyph: "♝", tag: "Сл", rule: "Скользит на любое число свободных клеток по диагоналям." },
     };
 
-    const FILES = "abcdefghijklmnop";
+    const FILES_16 = "abcdefghijklmnop";
+    const FILES_8 = "abcdefgh";
     const ORTHO = [[-1,0],[1,0],[0,-1],[0,1]];
     const DIAG  = [[-1,-1],[-1,1],[1,-1],[1,1]];
     const ALL8  = [...ORTHO, ...DIAG];
     const KNIGHT = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
     const CAMEL  = [[-3,-1],[-3,1],[-1,-3],[-1,3],[1,-3],[1,3],[3,-1],[3,1]];
 
-    function buildInitialBoard() {
+    function buildFairyBoard() {
       const top0 = ["g","y","#","m","y","u","e","x","y","l","b","m","#","s","z","w"];
       const top1 = ["z","a","#","h","d","l","i","j","u","l","d","h","#","a","c","m"];
       const top2 = ["s","w","#","h","v","y","l","e","x","l","y","v","#","w","s","m"];
@@ -374,17 +398,47 @@
       ];
     }
 
+    function buildClassicBoard() {
+      return [
+        ["r","n","t","q","k","t","n","r"],
+        ["p","p","p","p","p","p","p","p"],
+        [".",".",".",".",".",".",".","."],
+        [".",".",".",".",".",".",".","."],
+        [".",".",".",".",".",".",".","."],
+        [".",".",".",".",".",".",".","."],
+        ["P","P","P","P","P","P","P","P"],
+        ["R","N","T","Q","K","T","N","R"],
+      ];
+    }
+
+    function createInitialState(variant = "fairy") {
+      const isClassic = variant === "classic";
+      return {
+        variant,
+        board: isClassic ? buildClassicBoard() : buildFairyBoard(),
+        turn: "w",
+        history: [],
+        lastMove: null,
+        movedPrinces: [],
+        enPassant: null,
+        castling: isClassic ? { wK: true, wQ: true, bK: true, bQ: true } : null,
+        winner: null,
+      };
+    }
+
+    function getBoardSize(s = state) {
+      return s.variant === "classic" ? 8 : 16;
+    }
+
+    function getFiles(s = state) {
+      return s.variant === "classic" ? FILES_8 : FILES_16;
+    }
+
     // =========================================================================
     // 2. СОСТОЯНИЕ ИГРЫ И НАСТРОЙКИ FIREBASE
     // =========================================================================
-    let state = {
-      board: buildInitialBoard(),
-      turn: "w",
-      history: [],
-      lastMove: null,
-      movedPrinces: [],
-      winner: null,
-    };
+    let selectedVariant = "fairy";
+    let state = createInitialState("fairy");
 
     let mode = "local";
     let roomCode = null;
@@ -405,6 +459,16 @@
     let highlights = [];
     let rightDrag = null;
 
+    function setSelectedVariant(variant) {
+      selectedVariant = variant === "classic" ? "classic" : "fairy";
+      document.querySelectorAll(".variant-btn").forEach((btn) => {
+        const active = btn.dataset.variant === selectedVariant;
+        btn.className = active
+          ? "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
+          : "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
+      });
+    }
+
     function getArrowColor(e) {
       if (e.ctrlKey || e.metaKey) return "red";
       if (e.altKey) return "blue";
@@ -421,12 +485,16 @@
     }
 
     function boardToSvgCenter(r, c) {
-      const vr = flipped ? 15 - r : r;
-      const vc = flipped ? 15 - c : c;
-      return { x: vc * 100 + 50, y: vr * 100 + 50 };
+      const size = getBoardSize();
+      const cell = 800 / size;
+      const vr = flipped ? size - 1 - r : r;
+      const vc = flipped ? size - 1 - c : c;
+      return { x: vc * cell + cell / 2, y: vr * cell + cell / 2 };
     }
 
     function createArrowSvg(fr, fc, tr, tc, colorKey, isPreview = false) {
+      const size = getBoardSize();
+      const scale = size === 8 ? 0.55 : 1;
       const start = boardToSvgCenter(fr, fc);
       const end = boardToSvgCenter(tr, tc);
       const dx = end.x - start.x;
@@ -439,11 +507,11 @@
       const px = -uy;
       const py = ux;
 
-      const shaftWidth = 18;
-      const headWidth = 44;
-      const headLength = 42;
-      const startOffset = 22;
-      const endOffset = 8;
+      const shaftWidth = 18 * scale;
+      const headWidth = 44 * scale;
+      const headLength = 42 * scale;
+      const startOffset = 22 * scale;
+      const endOffset = 8 * scale;
 
       const sx = start.x + ux * startOffset;
       const sy = start.y + uy * startOffset;
@@ -470,13 +538,15 @@
     function renderAnnotations() {
       const svg = document.getElementById("arrow-layer");
       if (!svg) return;
+      const size = getBoardSize();
+      const cell = 800 / size;
       let html = "";
 
       for (const h of highlights) {
-        const vr = flipped ? 15 - h.r : h.r;
-        const vc = flipped ? 15 - h.c : h.c;
+        const vr = flipped ? size - 1 - h.r : h.r;
+        const vc = flipped ? size - 1 - h.c : h.c;
         const col = ARROW_COLORS[h.color] || ARROW_COLORS.default;
-        html += `<rect x="${vc * 100}" y="${vr * 100}" width="100" height="100" fill="${col.fill}" opacity="0.52" />`;
+        html += `<rect x="${vc * cell}" y="${vr * cell}" width="${cell}" height="${cell}" fill="${col.fill}" opacity="0.52" />`;
       }
 
       for (const a of arrows) {
@@ -491,17 +561,18 @@
     }
 
     function getSquareFromEvent(e) {
+      const size = getBoardSize();
       const boardEl = document.getElementById("board");
       const rect = boardEl.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
-      const vc = Math.floor((x / rect.width) * 16);
-      const vr = Math.floor((y / rect.height) * 16);
-      const r = flipped ? 15 - vr : vr;
-      const c = flipped ? 15 - vc : vc;
-      if (!inside(r, c)) return null;
+      const vc = Math.floor((x / rect.width) * size);
+      const vr = Math.floor((y / rect.height) * size);
+      const r = flipped ? size - 1 - vr : vr;
+      const c = flipped ? size - 1 - vc : vc;
+      if (!inside(r, c, size)) return null;
       return { r, c };
     }
 
@@ -548,20 +619,21 @@
     initFirebase();
 
     // =========================================================================
-    // 3. ЛОГИКА ПРАВИЛ ХОДА 16x16
+    // 3. ЛОГИКА ПРАВИЛ ХОДА (16x16 И КЛАССИЧЕСКИЕ 8x8)
     // =========================================================================
-    const inside = (r, c) => r >= 0 && r < 16 && c >= 0 && c < 16;
-    const isWall = (b, r, c) => !inside(r, c) || b[r][c] === "#";
+    const inside = (r, c, size = getBoardSize()) => r >= 0 && r < size && c >= 0 && c < size;
+    const isWall = (b, r, c) => !inside(r, c, b.length) || b[r][c] === "#";
     const isWhite = (p) => p !== "." && p !== "#" && p === p.toUpperCase();
     const isEnemy = (p, w) => p !== "." && p !== "#" && isWhite(p) !== w;
     const isOwn = (p, w) => p !== "." && p !== "#" && isWhite(p) === w;
-    const coordStr = (r, c) => `${FILES[c]}${16 - r}`;
+    const coordStr = (r, c, s = state) => `${getFiles(s)[c]}${getBoardSize(s) - r}`;
 
     function isProtectedByBell(b, r, c, defenderWhite) {
+      const size = b.length;
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
           const nr = r + dr, nc = c + dc;
-          if (!inside(nr, nc)) continue;
+          if (!inside(nr, nc, size)) continue;
           const p = b[nr][nc];
           if (p !== "." && p !== "#" && p.toUpperCase() === "B" && isWhite(p) === defenderWhite) {
             return true;
@@ -578,7 +650,230 @@
       return true;
     }
 
+    function isSquareAttackedClassic(b, tr, tc, byWhite) {
+      const size = 8;
+      const pawnDir = byWhite ? -1 : 1;
+      for (const dc of [-1, 1]) {
+        const pr = tr - pawnDir;
+        const pc = tc - dc;
+        if (inside(pr, pc, size)) {
+          const p = b[pr][pc];
+          if (p !== "." && isWhite(p) === byWhite && p.toUpperCase() === "P") return true;
+        }
+      }
+
+      for (const [dr, dc] of KNIGHT) {
+        const nr = tr + dr, nc = tc + dc;
+        if (inside(nr, nc, size)) {
+          const p = b[nr][nc];
+          if (p !== "." && isWhite(p) === byWhite && p.toUpperCase() === "N") return true;
+        }
+      }
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = tr + dr, nc = tc + dc;
+          if (inside(nr, nc, size)) {
+            const p = b[nr][nc];
+            if (p !== "." && isWhite(p) === byWhite && p.toUpperCase() === "K") return true;
+          }
+        }
+      }
+
+      for (const [dr, dc] of ORTHO) {
+        for (let step = 1; step < 8; step++) {
+          const nr = tr + dr * step, nc = tc + dc * step;
+          if (!inside(nr, nc, size)) break;
+          const p = b[nr][nc];
+          if (p !== ".") {
+            if (isWhite(p) === byWhite && (p.toUpperCase() === "R" || p.toUpperCase() === "Q")) return true;
+            break;
+          }
+        }
+      }
+
+      for (const [dr, dc] of DIAG) {
+        for (let step = 1; step < 8; step++) {
+          const nr = tr + dr * step, nc = tc + dc * step;
+          if (!inside(nr, nc, size)) break;
+          const p = b[nr][nc];
+          if (p !== ".") {
+            if (isWhite(p) === byWhite && (p.toUpperCase() === "T" || p.toUpperCase() === "Q")) return true;
+            break;
+          }
+        }
+      }
+
+      return false;
+    }
+
+    function findKingClassic(b, white) {
+      const target = white ? "K" : "k";
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (b[r][c] === target) return { r, c };
+        }
+      }
+      return null;
+    }
+
+    function simulateClassicMoveRaw(s, fr, fc, move) {
+      const next = structuredClone(s);
+      const b = next.board;
+      const p = b[fr][fc];
+      const w = isWhite(p);
+      const k = p.toUpperCase();
+      const { tr, tc, type } = move;
+
+      b[fr][fc] = ".";
+      b[tr][tc] = p;
+
+      if (type === "enpassant") {
+        const capRow = w ? tr + 1 : tr - 1;
+        if (inside(capRow, tc, 8)) b[capRow][tc] = ".";
+      }
+
+      if (type === "castle") {
+        const homeRow = w ? 7 : 0;
+        if (tc === 6) {
+          b[homeRow][5] = b[homeRow][7];
+          b[homeRow][7] = ".";
+        } else if (tc === 2) {
+          b[homeRow][3] = b[homeRow][0];
+          b[homeRow][0] = ".";
+        }
+      }
+
+      if (k === "P" && ((w && tr === 0) || (!w && tr === 7))) {
+        b[tr][tc] = w ? "Q" : "q";
+      }
+
+      return next;
+    }
+
+    function getClassicPseudoMoves(r, c, s = state) {
+      const b = s.board;
+      const p = b[r][c];
+      if (!p || p === ".") return [];
+      const w = isWhite(p);
+      const k = p.toUpperCase();
+      const fwd = w ? -1 : 1;
+      const size = 8;
+      const out = [];
+      const seen = new Set();
+
+      const add = (tr, tc, type) => {
+        if (!inside(tr, tc, size)) return;
+        const key = `${tr},${tc},${type}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ tr, tc, type });
+      };
+
+      const addStep = (dr, dc) => {
+        const nr = r + dr, nc = c + dc;
+        if (!inside(nr, nc, size)) return;
+        if (b[nr][nc] === ".") add(nr, nc, "move");
+        else if (isEnemy(b[nr][nc], w)) add(nr, nc, "capture");
+      };
+
+      const addSlide = (dirs) => {
+        for (const [dr, dc] of dirs) {
+          for (let step = 1; step < 8; step++) {
+            const nr = r + dr * step, nc = c + dc * step;
+            if (!inside(nr, nc, size)) break;
+            if (b[nr][nc] === ".") {
+              add(nr, nc, "move");
+            } else {
+              if (isEnemy(b[nr][nc], w)) add(nr, nc, "capture");
+              break;
+            }
+          }
+        }
+      };
+
+      if (k === "P") {
+        const startRow = w ? 6 : 1;
+        if (inside(r + fwd, c, size) && b[r + fwd][c] === ".") {
+          add(r + fwd, c, "move");
+          if (r === startRow && inside(r + 2 * fwd, c, size) && b[r + 2 * fwd][c] === ".") {
+            add(r + 2 * fwd, c, "move");
+          }
+        }
+        for (const dc of [-1, 1]) {
+          const nr = r + fwd, nc = c + dc;
+          if (!inside(nr, nc, size)) continue;
+          if (b[nr][nc] !== "." && isEnemy(b[nr][nc], w)) {
+            add(nr, nc, "capture");
+          } else if (s.enPassant && s.enPassant.r === nr && s.enPassant.c === nc) {
+            add(nr, nc, "enpassant");
+          }
+        }
+      } else if (k === "N") {
+        for (const [dr, dc] of KNIGHT) addStep(dr, dc);
+      } else if (k === "T") {
+        addSlide(DIAG);
+      } else if (k === "R") {
+        addSlide(ORTHO);
+      } else if (k === "Q") {
+        addSlide(ALL8);
+      } else if (k === "K") {
+        for (const [dr, dc] of ALL8) addStep(dr, dc);
+        const homeRow = w ? 7 : 0;
+        const cRights = s.castling || {};
+        if (r === homeRow && c === 4 && !isSquareAttackedClassic(b, homeRow, 4, !w)) {
+          const canKingSide = w ? cRights.wK : cRights.bK;
+          const rookK = b[homeRow][7];
+          if (canKingSide && rookK && rookK.toUpperCase() === "R" && isWhite(rookK) === w &&
+              b[homeRow][5] === "." && b[homeRow][6] === "." &&
+              !isSquareAttackedClassic(b, homeRow, 5, !w) &&
+              !isSquareAttackedClassic(b, homeRow, 6, !w)) {
+            add(homeRow, 6, "castle");
+          }
+          const canQueenSide = w ? cRights.wQ : cRights.bQ;
+          const rookQ = b[homeRow][0];
+          if (canQueenSide && rookQ && rookQ.toUpperCase() === "R" && isWhite(rookQ) === w &&
+              b[homeRow][1] === "." && b[homeRow][2] === "." && b[homeRow][3] === "." &&
+              !isSquareAttackedClassic(b, homeRow, 3, !w) &&
+              !isSquareAttackedClassic(b, homeRow, 2, !w)) {
+            add(homeRow, 2, "castle");
+          }
+        }
+      }
+
+      return out;
+    }
+
+    function getClassicMovesForPiece(r, c, s = state) {
+      const p = s.board[r][c];
+      if (!p || p === ".") return [];
+      const w = isWhite(p);
+      const pseudo = getClassicPseudoMoves(r, c, s);
+      return pseudo.filter((mv) => {
+        const sim = simulateClassicMoveRaw(s, r, c, mv);
+        const kingPos = findKingClassic(sim.board, w);
+        if (!kingPos) return false;
+        return !isSquareAttackedClassic(sim.board, kingPos.r, kingPos.c, !w);
+      });
+    }
+
+    function hasAnyClassicLegalMove(s, white) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = s.board[r][c];
+          if (p !== "." && isWhite(p) === white) {
+            if (getClassicMovesForPiece(r, c, s).length > 0) return true;
+          }
+        }
+      }
+      return false;
+    }
+
     function getMovesForPiece(r, c, s = state) {
+      if (s.variant === "classic") {
+        return getClassicMovesForPiece(r, c, s);
+      }
       const b = s.board;
       const p = b[r][c];
       if (!p || p === "." || p === "#") return [];
@@ -589,7 +884,7 @@
       const seen = new Set();
 
       const add = (tr, tc, type) => {
-        if (!inside(tr, tc) || b[tr][tc] === "#") return;
+        if (!inside(tr, tc, 16) || b[tr][tc] === "#") return;
         const key = `${tr},${tc},${type}`;
         if (seen.has(key)) return;
         seen.add(key);
@@ -783,6 +1078,71 @@
     }
 
     function applyMoveToState(fr, fc, move) {
+      if (state.variant === "classic") {
+        const p = state.board[fr][fc];
+        const w = isWhite(p);
+        const k = p.toUpperCase();
+        const { tr, tc, type } = move;
+        const target = state.board[tr][tc];
+        const next = simulateClassicMoveRaw(state, fr, fc, move);
+        const b = next.board;
+
+        next.enPassant = (k === "P" && Math.abs(tr - fr) === 2)
+          ? { r: (fr + tr) / 2, c: fc }
+          : null;
+
+        const cRights = { ...(state.castling || { wK: false, wQ: false, bK: false, bQ: false }) };
+        if (k === "K") {
+          if (w) { cRights.wK = false; cRights.wQ = false; }
+          else { cRights.bK = false; cRights.bQ = false; }
+        }
+        if (k === "R") {
+          if (fr === 7 && fc === 7) cRights.wK = false;
+          if (fr === 7 && fc === 0) cRights.wQ = false;
+          if (fr === 0 && fc === 7) cRights.bK = false;
+          if (fr === 0 && fc === 0) cRights.bQ = false;
+        }
+        if (target && target.toUpperCase() === "R") {
+          if (tr === 7 && tc === 7) cRights.wK = false;
+          if (tr === 7 && tc === 0) cRights.wQ = false;
+          if (tr === 0 && tc === 7) cRights.bK = false;
+          if (tr === 0 && tc === 0) cRights.bQ = false;
+        }
+        next.castling = cRights;
+
+        const info = PIECE_INFO[k] || { name: p };
+        let notation = `${info.name} ${coordStr(fr, fc, state)}${(target !== "." || type === "enpassant") ? "×" : "→"}${coordStr(tr, tc, state)}`;
+        if (type === "castle") {
+          notation = tc === 6 ? "0-0 (короткая рокировка)" : "0-0-0 (длинная рокировка)";
+        } else if (type === "enpassant") {
+          notation += " (на проходе)";
+        } else if (k === "P" && ((w && tr === 0) || (!w && tr === 7))) {
+          notation += " → Ферзь";
+        }
+
+        const nextTurn = w ? "b" : "w";
+        const enemyKing = findKingClassic(b, !w);
+        const inCheck = enemyKing ? isSquareAttackedClassic(b, enemyKing.r, enemyKing.c, w) : false;
+        const hasMoves = hasAnyClassicLegalMove(next, !w);
+
+        if (!hasMoves) {
+          if (inCheck) {
+            next.winner = w ? "w" : "b";
+            notation += "#";
+          } else {
+            next.winner = "draw";
+            notation += " (пат)";
+          }
+        } else if (inCheck) {
+          notation += "+";
+        }
+
+        next.history = [...state.history, notation];
+        next.lastMove = { fr, fc, tr, tc, piece: p, dx: tc - fc, dy: tr - fr, isRanged: false };
+        next.turn = nextTurn;
+        return next;
+      }
+
       const next = structuredClone(state);
       const b = next.board;
       const p = b[fr][fc];
@@ -862,42 +1222,57 @@
     }
 
     function renderCoords() {
+      const size = getBoardSize();
+      const files = getFiles();
       const left = document.getElementById("coords-left");
       const bottom = document.getElementById("coords-bottom");
       left.innerHTML = "";
       bottom.innerHTML = "";
-      left.style.gridTemplateRows = "repeat(16, 1fr)";
-      bottom.style.gridTemplateColumns = "repeat(16, 1fr)";
+      left.style.gridTemplateRows = `repeat(${size}, 1fr)`;
+      bottom.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+      bottom.className = `grid text-[10px] text-neutral-500 pt-1 pl-5 w-full max-w-[720px] select-none text-center`;
 
       const boardHeight = document.getElementById("board").getBoundingClientRect().height;
       if (boardHeight > 0) left.style.height = `${boardHeight}px`;
 
-      for (let i = 0; i < 16; i++) {
-        const r = flipped ? 15 - i : i;
-        const c = flipped ? 15 - i : i;
+      for (let i = 0; i < size; i++) {
+        const r = flipped ? size - 1 - i : i;
+        const c = flipped ? size - 1 - i : i;
         const lEl = document.createElement("div");
         lEl.className = "flex items-center justify-end pr-0.5";
-        lEl.textContent = 16 - r;
+        lEl.textContent = size - r;
         left.appendChild(lEl);
 
         const bEl = document.createElement("div");
-        bEl.textContent = FILES[c];
+        bEl.textContent = files[c];
         bottom.appendChild(bEl);
       }
     }
 
     function render() {
+      const size = getBoardSize();
       const boardEl = document.getElementById("board");
+      boardEl.style.setProperty("--board-size", String(size));
       boardEl.innerHTML = "";
+
+      const variantLabel = document.getElementById("game-variant-label");
+      if (variantLabel) {
+        variantLabel.textContent = state.variant === "classic" ? "Обычные 8×8" : "Сказочные 16×16";
+      }
 
       const statusEl = document.getElementById("game-status");
       const turnDot = document.getElementById("turn-indicator");
 
-      if (state.winner) {
+      if (state.winner === "draw") {
+        statusEl.textContent = "Ничья (пат)!";
+        turnDot.className = "w-3 h-3 rounded-full bg-neutral-400 shrink-0";
+      } else if (state.winner) {
         statusEl.textContent = `Победа ${state.winner === "w" ? "белых" : "чёрных"}!`;
         turnDot.className = `w-3 h-3 rounded-full ${state.winner === "w" ? "bg-white" : "bg-black border border-neutral-400"} shrink-0`;
       } else {
-        statusEl.textContent = state.turn === "w" ? "Ход белых" : "Ход чёрных";
+        const kingPos = state.variant === "classic" ? findKingClassic(state.board, state.turn === "w") : null;
+        const inCheck = kingPos ? isSquareAttackedClassic(state.board, kingPos.r, kingPos.c, state.turn !== "w") : false;
+        statusEl.textContent = `${state.turn === "w" ? "Ход белых" : "Ход чёрных"}${inCheck ? " · Шах!" : ""}`;
         turnDot.className = `w-3 h-3 rounded-full ${state.turn === "w" ? "bg-white" : "bg-[#1a1a1a] border border-neutral-400"} shrink-0`;
       }
 
@@ -906,11 +1281,18 @@
       else roleBadge.textContent = myRole === "w" ? "Вы: Белые" : myRole === "b" ? "Вы: Чёрные" : "Зритель";
 
       const lm = state.lastMove;
+      const checkedKing = (!state.winner && state.variant === "classic")
+        ? (() => {
+            const kp = findKingClassic(state.board, state.turn === "w");
+            if (kp && isSquareAttackedClassic(state.board, kp.r, kp.c, state.turn !== "w")) return kp;
+            return null;
+          })()
+        : null;
 
-      for (let vr = 0; vr < 16; vr++) {
-        for (let vc = 0; vc < 16; vc++) {
-          const r = flipped ? 15 - vr : vr;
-          const c = flipped ? 15 - vc : vc;
+      for (let vr = 0; vr < size; vr++) {
+        for (let vc = 0; vc < size; vc++) {
+          const r = flipped ? size - 1 - vr : vr;
+          const c = flipped ? size - 1 - vc : vc;
           const p = state.board[r][c];
           const sq = document.createElement("div");
 
@@ -922,13 +1304,14 @@
 
           sq.className = `sq ${(r + c) % 2 === 0 ? "sq-light" : "sq-dark"}`;
           if (selected && selected.r === r && selected.c === c) sq.classList.add("sq-selected");
+          if (checkedKing && checkedKing.r === r && checkedKing.c === c) sq.classList.add("sq-check");
           if (lm && lm.fr === r && lm.fc === c) sq.classList.add("sq-last-from");
           if (lm && lm.tr === r && lm.tc === c) sq.classList.add("sq-last-to");
 
           const move = legalForSelected.find(m => m.tr === r && m.tc === c);
           if (move) {
-            if (move.type === "move") sq.classList.add("hint-move");
-            else if (move.type === "capture") sq.classList.add("hint-capture");
+            if (move.type === "move" || move.type === "castle") sq.classList.add("hint-move");
+            else if (move.type === "capture" || move.type === "enpassant") sq.classList.add("hint-capture");
             else if (move.type === "ranged") sq.classList.add("hint-ranged");
           }
 
@@ -1011,11 +1394,14 @@
         try {
           const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
           await updateDoc(ref, {
+            variant: state.variant,
             boardJson: JSON.stringify(state.board),
             turn: state.turn,
             history: state.history,
             lastMove: state.lastMove,
             movedPrinces: state.movedPrinces,
+            enPassant: state.enPassant,
+            castling: state.castling,
             winner: state.winner,
             updatedAt: Date.now(),
           });
@@ -1029,6 +1415,10 @@
     // =========================================================================
     // 5. КОМНАТЫ FIREBASE И ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ
     // =========================================================================
+    document.querySelectorAll(".variant-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setSelectedVariant(btn.dataset.variant));
+    });
+
     function generateCode() {
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
       let code = "";
@@ -1049,12 +1439,16 @@
       unsubRoom = onSnapshot(ref, (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
+        const v = data.variant === "classic" ? "classic" : "fairy";
         state = {
+          variant: v,
           board: JSON.parse(data.boardJson),
           turn: data.turn || "w",
           history: data.history || [],
           lastMove: data.lastMove || null,
           movedPrinces: data.movedPrinces || [],
+          enPassant: data.enPassant || null,
+          castling: data.castling || (v === "classic" ? { wK: true, wQ: true, bK: true, bQ: true } : null),
           winner: data.winner || null,
         };
         document.getElementById("player-white-name").textContent = data.whiteName || "Ожидание...";
@@ -1073,23 +1467,19 @@
         return;
       }
       const code = generateCode();
-      const initial = {
-        board: buildInitialBoard(),
-        turn: "w",
-        history: [],
-        lastMove: null,
-        movedPrinces: [],
-        winner: null,
-      };
+      const initial = createInitialState(selectedVariant);
       try {
         const ref = doc(db, "artifacts", appId, "public", "data", "rooms", code);
         await setDoc(ref, {
           code,
+          variant: initial.variant,
           boardJson: JSON.stringify(initial.board),
           turn: initial.turn,
           history: initial.history,
           lastMove: null,
           movedPrinces: [],
+          enPassant: null,
+          castling: initial.castling,
           winner: null,
           whiteUid: user.uid,
           whiteName: myNick,
@@ -1104,7 +1494,7 @@
         state = initial;
         subscribeRoom(code);
         openGameScreen();
-        showToast(`Комната ${code} создана!`);
+        showToast(`Комната ${code} (${initial.variant === "classic" ? "8×8" : "16×16"}) создана!`);
       } catch (err) {
         console.error(err);
         showToast("Ошибка создания комнаты");
@@ -1152,28 +1542,14 @@
       roomCode = null;
       myRole = "w";
       flipped = false;
-      state = {
-        board: buildInitialBoard(),
-        turn: "w",
-        history: [],
-        lastMove: null,
-        movedPrinces: [],
-        winner: null,
-      };
+      state = createInitialState(selectedVariant);
       document.getElementById("player-white-name").textContent = "Игрок 1";
       document.getElementById("player-black-name").textContent = "Игрок 2";
       openGameScreen();
     });
 
     document.getElementById("btn-new-game").addEventListener("click", async () => {
-      const fresh = {
-        board: buildInitialBoard(),
-        turn: "w",
-        history: [],
-        lastMove: null,
-        movedPrinces: [],
-        winner: null,
-      };
+      const fresh = createInitialState(state.variant || selectedVariant);
       selected = null;
       legalForSelected = [];
       await commitState(fresh);

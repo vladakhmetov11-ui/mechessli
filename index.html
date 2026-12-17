@@ -556,6 +556,15 @@
     }
 
     const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+    // Вставьте сюда ключи из шага "Add Firebase SDK" (firebaseConfig) для работы онлайн-комнат на Render
+    const MANUAL_FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: "",
+    };
     let db = null;
     let auth = null;
     let user = null;
@@ -563,11 +572,13 @@
     async function initFirebase() {
       const statusEl = document.getElementById("lobby-status");
       try {
-        if (typeof __firebase_config === "undefined" || !__firebase_config) {
+        const hasEnvConfig = typeof __firebase_config !== "undefined" && Boolean(__firebase_config);
+        const hasManualConfig = Boolean(MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId);
+        if (!hasEnvConfig && !hasManualConfig) {
           statusEl.textContent = "Онлайн-режим недоступен. Доступен локальный режим.";
           return;
         }
-        const firebaseConfig = JSON.parse(__firebase_config);
+        const firebaseConfig = hasEnvConfig ? JSON.parse(__firebase_config) : MANUAL_FIREBASE_CONFIG;
         const app = initializeApp(firebaseConfig);
         db = getFirestore(app);
         auth = getAuth(app);

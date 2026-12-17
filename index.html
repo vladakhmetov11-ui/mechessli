@@ -357,55 +357,6 @@
     const KNIGHT = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
     const CAMEL  = [[-3,-1],[-3,1],[-1,-3],[-1,3],[1,-3],[1,3],[3,-1],[3,1]];
 
-    // Стартовая доска 16x16 со стенами (#)
-    // Индексы строк: 0 = 16-я горизонталь (чёрные), 15 = 1-я горизонталь (белые)
-    const INITIAL_BOARD = [
-      // a b c d e f g h i j k l m n o p
-      "gy#lyexylb#z#s#w", // 16 (чёрные, задняя линия) -> исправим на точную длину 16
-      "zm#duijacud#a#zm", // 15
-      "sw#hvnbexbvh#nsw", // 14
-      "afvofpfpfvfafvof", // 13
-      "cvo..........ovc", // 12
-      "gso..........osg", // 11
-      "mvo..........ovm", // 10
-      "a#s..........s#a", // 9
-      "A#S..........S#A", // 8
-      "MVO..........OVM", // 7
-      "GSO..........OSG", // 6
-      "CVO..........OVC", // 5
-      "AFVOFPFPFVFAFVOF", // 4
-      "SW#HVNBEXBVH#NSW", // 3
-      "ZM#DUIJACUD#A#ZM", // 2
-      "GY#LYEXYLB#Z#S#W", // 1
-    ];
-
-    // Гарантированно корректная симметричная расстановка 16x16 со стенами в c/n и b/o
-    const CLEAN_INITIAL_BOARD = [
-      // 0123456789abcdef
-      "gy#bmyexymbs#zgw", // 16 (a..p) — 16 символов
-      "zm#hduijachm#nzm", // 15
-      "sw#hvlxexlvh#nsw", // 14
-      "avfopfpvfpofvosa", // 13
-      "cvo..........ovc", // 12
-      "gso..........osg", // 11
-      "mvo..........ovm", // 10
-      "v#s..........s#v", // 9
-      "V#S..........S#V", // 8
-      "MVO..........OVM", // 7
-      "GSO..........OSG", // 6
-      "CVO..........OVC", // 5
-      "AVFOPFPVFPOFVOSA", // 4
-      "SW#HVLXEXLVH#NSW", // 3
-      "ZM#HDUIJACHM#NZM", // 2
-      "GY#BMYEXYMBS#ZGW", // 1
-    ];
-
-    // Более чистая и сбалансированная расстановка строго по описанию:
-    // В столбцах c(2) и n(13) — стены на рядах 1-3 и 14-16; в b(1) и o(14) — стены на рядах 8-9.
-    const START_ROWS = [
-      "gy#oyexyob#z#w#g", // placeholder replaced below
-    ];
-
     function buildInitialBoard() {
       const top0 = ["g","y","#","m","y","u","e","x","y","l","b","m","#","s","z","w"];
       const top1 = ["z","a","#","h","d","l","i","j","u","l","d","h","#","a","c","m"];
@@ -428,32 +379,31 @@
     // =========================================================================
     let state = {
       board: buildInitialBoard(),
-      turn: "w", // 'w' | 'b'
+      turn: "w",
       history: [],
-      lastMove: null, // {fr, fc, tr, tc, piece, dx, dy, isRanged}
-      movedPrinces: [], // ["14,7"]
-      winner: null, // 'w' | 'b' | null
+      lastMove: null,
+      movedPrinces: [],
+      winner: null,
     };
 
-    let mode = "local"; // 'local' | 'online'
+    let mode = "local";
     let roomCode = null;
-    let myRole = "w"; // 'w' | 'b' | 's' (spectator)
+    let myRole = "w";
     let myNick = "Игрок";
     let flipped = false;
     let selected = null;
-    let legalForSelected = []; // [{tr, tc, type: 'move'|'capture'|'ranged'}]
+    let legalForSelected = [];
     let unsubRoom = null;
 
-    // Стрелки и подсветки клеток (как на Chess.com)
     const ARROW_COLORS = {
       default: { fill: "rgba(255, 170, 0, 0.82)", stroke: "rgba(255, 170, 0, 0.9)" },
       green:   { fill: "rgba(105, 189, 85, 0.82)", stroke: "rgba(105, 189, 85, 0.9)" },
       blue:    { fill: "rgba(72, 168, 234, 0.82)", stroke: "rgba(72, 168, 234, 0.9)" },
       red:     { fill: "rgba(235, 97, 80, 0.82)", stroke: "rgba(235, 97, 80, 0.9)" },
     };
-    let arrows = [];      // [{fr, fc, tr, tc, color}]
-    let highlights = [];  // [{r, c, color}]
-    let rightDrag = null; // {fr, fc, tr, tc, color}
+    let arrows = [];
+    let highlights = [];
+    let rightDrag = null;
 
     function getArrowColor(e) {
       if (e.ctrlKey || e.metaKey) return "red";
@@ -556,14 +506,14 @@
     }
 
     const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
-    // Вставьте сюда ключи из шага "Add Firebase SDK" (firebaseConfig) для работы онлайн-комнат на Render
     const MANUAL_FIREBASE_CONFIG = {
-      apiKey: "",
-      authDomain: "",
-      projectId: "",
-      storageBucket: "",
-      messagingSenderId: "",
-      appId: "",
+      apiKey: "AIzaSyDA0D1RYYm8DkfLHNeULn0b0t7mNY1Ye3s",
+      authDomain: "mecheiii.firebaseapp.com",
+      projectId: "mecheiii",
+      storageBucket: "mecheiii.firebasestorage.app",
+      messagingSenderId: "903714733678",
+      appId: "1:903714733678:web:608ad8229b48dff53a707f",
+      measurementId: "G-F9QTMNN3BJ"
     };
     let db = null;
     let auth = null;
@@ -624,20 +574,7 @@
     function canCaptureTarget(attacker, target, b, tr, tc) {
       if (!target || target === "." || target === "#") return false;
       if (isWhite(attacker) === isWhite(target)) return false;
-      // Колесница (H) не может быть срублена обычной пешкой (P)
       if (target.toUpperCase() === "H" && attacker.toUpperCase() === "P") return false;
-      return true;
-    }
-
-    function isPathClear(b, fr, fc, tr, tc) {
-      const dr = Math.sign(tr - fr);
-      const dc = Math.sign(tc - fc);
-      let r = fr + dr, c = fc + dc;
-      while (r !== tr || c !== tc) {
-        if (!inside(r, c) || b[r][c] !== ".") return false;
-        r += dr;
-        c += dc;
-      }
       return true;
     }
 
@@ -696,7 +633,6 @@
         addSlide(ORTHO, 2);
         for (const [dr, dc] of DIAG) addStep(dr, dc);
       } else if (k === "C") {
-        // Пушка: скольжение без взятия, взятие через 1 фигуру (если не защищено Колоколом)
         for (const [dr, dc] of ORTHO) {
           let screen = false;
           for (let step = 1; step < 16; step++) {
@@ -716,7 +652,6 @@
           }
         }
       } else if (k === "A") {
-        // Лучник: ходит 1-2 в любую сторону, стреляет 1-3 по прямой/диагонали без сдвига
         for (const [dr, dc] of ALL8) {
           for (let step = 1; step <= 2; step++) {
             const nr = r + dr * step, nc = c + dc * step;
@@ -747,7 +682,6 @@
           }
         }
       } else if (k === "Y") {
-        // Единорог: конь + опциональное диагональное скольжение
         for (const [dr, dc] of KNIGHT) {
           const kr = r + dr, kc = c + dc;
           if (isWall(b, kr, kc)) continue;
@@ -769,7 +703,6 @@
           }
         }
       } else if (k === "G") {
-        // Дракон: 1 диагональ + скольжение как Ладья
         for (const [dr, dc] of DIAG) {
           const dr1 = r + dr, dc1 = c + dc;
           if (isWall(b, dr1, dc1)) continue;
@@ -798,7 +731,6 @@
           for (const [dr, dc] of ORTHO) addStep(dr, dc);
         }
       } else if (k === "S") {
-        // Ассасин: 1-3 по диагонали, может перепрыгнуть 1 фигуру
         for (const [dr, dc] of DIAG) {
           let jumped = 0;
           for (let step = 1; step <= 3; step++) {
@@ -864,19 +796,16 @@
       } else {
         b[fr][fc] = ".";
         b[tr][tc] = p;
-        // Превращение пешек на последней линии
         const isPawnType = ["P", "F", "V", "O"].includes(p.toUpperCase());
         if (isPawnType && ((w && tr === 0) || (!w && tr === 15))) {
-          b[tr][tc] = w ? "D" : "d"; // превращается в Герцога
+          b[tr][tc] = w ? "D" : "d";
         }
-        // Отмечаем ход Принца
         if (p.toUpperCase() === "X") {
           next.movedPrinces = next.movedPrinces.filter(x => x !== `${fr},${fc}`);
           next.movedPrinces.push(`${tr},${tc}`);
         }
       }
 
-      // Проверка потери Императора и наследования Принцем
       if (target && target.toUpperCase() === "E") {
         const targetWhite = isWhite(target);
         const heirChar = targetWhite ? "X" : "x";
@@ -1020,7 +949,6 @@
         }
       }
 
-      // История ходов
       const logEl = document.getElementById("move-log");
       document.getElementById("move-count").textContent = state.history.length;
       if (state.history.length === 0) {
@@ -1047,7 +975,6 @@
       const p = state.board[r][c];
       if (p === "#") return;
 
-      // Если выбран ход
       if (selected) {
         const move = legalForSelected.find(m => m.tr === r && m.tc === c);
         if (move && canIMove()) {
@@ -1059,7 +986,6 @@
         }
       }
 
-      // Выбор фигуры
       if (p !== ".") {
         updatePieceInfo(p);
         const pieceColor = isWhite(p) ? "w" : "b";
@@ -1279,7 +1205,6 @@
       document.getElementById("lobby-screen").classList.remove("hidden");
     });
 
-    // Обработчики ПКМ для стрелок и подсветок на доске
     const boardEl = document.getElementById("board");
     boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
 

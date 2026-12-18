@@ -2757,8 +2757,16 @@
       const p = state.board[r][c];
       if (p === "#" || p === " ") return;
 
+      const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
+      const side = pieceSide(p);
+
       if (selected) {
-        // Если нажали на ту же выделенную фигуру — оставляем выделение (или снимаем только при повторном тапе без ходов)
+        if (selected.r === r && selected.c === c) {
+          selected = null;
+          legalForSelected = [];
+          render();
+          return;
+        }
         const move = legalForSelected.find(m => m.tr === r && m.tc === c);
         if (move) {
           if (canIMove()) {
@@ -2778,9 +2786,13 @@
 
       if (p !== ".") {
         updatePieceInfo(p);
-        const side = pieceSide(p);
-        const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
-        const canSelectNow = canIMove() && (mode === "local" ? side === activeSide : (state.format === "ffa4" ? side === activeSide : getTeamKeyForRole(myRole) === side && side === state.turn));
+        const canSelectNow = canIMove() && (
+          mode === "local"
+            ? side === activeSide
+            : (state.format === "ffa4"
+                ? side === activeSide
+                : getTeamKeyForRole(myRole) === side && side === state.turn)
+        );
 
         if (canSelectNow) {
           selected = { r, c };
@@ -3418,18 +3430,10 @@
         if (!sq) return;
         rightDrag = { fr: sq.r, fc: sq.c, tr: sq.r, tc: sq.c, color: getArrowColor(e) };
         renderAnnotations();
-      } else if (e.button === 0) {
-        clearAnnotations();
-      }
-    });
-
-    window.addEventListener("mousemove", (e) => {
-      if (!arrowsEnabled || isTouchDevice() || !rightDrag) return;
-      const sq = getSquareFromEvent(e);
-      if (!sq) return;
-      if (sq.r !== rightDrag.tr || sq.c !== rightDrag.tc) {
-        rightDrag.tr = sq.r;
-        rightDrag.tc = sq.c;
+      } else if (e.button === 0 && (arrows.length || highlights.length)) {
+        arrows = [];
+        highlights = [];
+        rightDrag = null;
         renderAnnotations();
       }
     });

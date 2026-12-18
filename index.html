@@ -1804,65 +1804,67 @@
             add(dr1, dc1, "capture");
           }
         }
-      }
-      return out;
-    }
-
-    function getFfa4MovesForPiece(r, c, s = state) {
-      const b = s.board;
-      const p = b[r][c];
-      const side = pieceSide(p);
-      const k = pieceKind(p);
-      if (!side || !k) return [];
-      const elim = new Set(s.eliminated || []);
-      if (elim.has(side)) return [];
-      const size = 14;
-      const out = [];
-
-      const addStep = (dr, dc) => {
-        const nr = r + dr, nc = c + dc;
-        if (isWall(b, nr, nc)) return;
-        const cell = b[nr][nc];
-        if (cell === ".") out.push({ tr: nr, tc: nc, type: "move" });
-        else if (isEnemy(cell, side)) out.push({ tr: nr, tc: nc, type: "capture" });
-      };
-
-      const addSlide = (dirs) => {
-        for (const [dr, dc] of dirs) {
-          for (let step = 1; step < size; step++) {
+      } else if (k === "P") {
+        const startRow = w ? 12 : 3;
+        if (!isWall(b, r + fwd, c) && b[r + fwd][c] === ".") {
+          add(r + fwd, c, "move");
+          if (r === startRow && !isWall(b, r + 2 * fwd, c) && b[r + 2 * fwd][c] === ".") {
+            add(r + 2 * fwd, c, "move");
+          }
+        }
+        for (const dc of [-1, 1]) {
+          const nr = r + fwd, nc = c + dc;
+          if (!isWall(b, nr, nc) && canCaptureTarget(p, b[nr][nc], b, nr, nc)) {
+            add(nr, nc, "capture");
+          }
+        }
+      } else if (k === "F") {
+        for (const dc of [-1, 0, 1]) addStep(fwd, dc);
+      } else if (k === "V") {
+        addStep(fwd, 0);
+        addStep(0, -1);
+        addStep(0, 1);
+      } else if (k === "O") {
+        if (!isWall(b, r + fwd, c) && b[r + fwd][c] === ".") add(r + fwd, c, "move");
+        for (const dc of [-1, 1]) {
+          const nr = r + fwd, nc = c + dc;
+          if (!isWall(b, nr, nc) && canCaptureTarget(p, b[nr][nc], b, nr, nc)) {
+            add(nr, nc, "capture");
+          }
+        }
+      } else if (k === "J") {
+        const lm = s.lastMove;
+        if (lm && !lm.isRanged && (lm.dx || lm.dy)) {
+          const dir = isWhite(lm.piece) === w ? 1 : -1;
+          addStep(lm.dy * dir, lm.dx * dir);
+        } else {
+          for (const [dr, dc] of ORTHO) addStep(dr, dc);
+        }
+      } else if (k === "S") {
+        for (const [dr, dc] of DIAG) {
+          let jumped = false;
+          for (let step = 1; step <= 3; step++) {
             const nr = r + dr * step, nc = c + dc * step;
             if (isWall(b, nr, nc)) break;
-            const cell = b[nr][nc];
-            if (cell === ".") out.push({ tr: nr, tc: nc, type: "move" });
-            else {
-              if (isEnemy(cell, side)) out.push({ tr: nr, tc: nc, type: "capture" });
-              break;
+            if (b[nr][nc] === ".") {
+              add(nr, nc, "move");
+            } else {
+              if (canCaptureTarget(p, b[nr][nc], b, nr, nc) && !isProtectedByBell(b, nr, nc, !w)) {
+                add(nr, nc, "capture");
+              }
+              if (jumped) break;
+              jumped = true;
             }
           }
         }
-      };
-
-      if (k === "P") {
-        const dir = side === "w" ? [-1, 0] : side === "b" ? [1, 0] : side === "r" ? [0, 1] : [0, -1];
-        const capDirs = side === "w" ? [[-1, -1], [-1, 1]]
-          : side === "b" ? [[1, -1], [1, 1]]
-          : side === "r" ? [[-1, 1], [1, 1]]
-          : [[-1, -1], [1, -1]];
-        const nr = r + dir[0], nc = c + dir[1];
-        if (!isWall(b, nr, nc) && b[nr][nc] === ".") {
-          out.push({ tr: nr, tc: nc, type: "move" });
-          const isStart = (side === "w" && r === 12) || (side === "b" && r === 1) || (side === "r" && c === 1) || (side === "u" && c === 12);
-          const nr2 = r + dir[0] * 2, nc2 = c + dir[1] * 2;
-          if (isStart && !isWall(b, nr2, nc2) && b[nr2][nc2] === ".") {
-            out.push({ tr: nr2, tc: nc2, type: "move" });
-          }
-        }
-        for (const [cdr, cdc] of capDirs) {
-          const cr = r + cdr, cc = c + cdc;
-          if (!isWall(b, cr, cc) && isEnemy(b[cr][cc], side)) {
-            out.push({ tr: cr, tc: cc, type: "capture" });
-          }
-        }
+      } else if (k === "W") {
+        for (const [dr, dc] of ALL8) addStep(dr, dc);
+        for (const [dr, dc] of KNIGHT) addStep(dr, dc);
+      } else if (k === "Z") {
+        for (const [dr, dc] of CAMEL) addStep(dr, dc);
+        for (const [dr, dc] of DIAG) addStep(dr, dc);
+      } else if (k === "B") {
+        addSlide(ALL8, 2);
       } else if (k === "N") {
         for (const [dr, dc] of KNIGHT) addStep(dr, dc);
       } else if (k === "T") {
@@ -2342,11 +2344,15 @@
         if (disp.winner === "draw") {
           statusEl.textContent = "Ничья (пат)";
         } else if (disp.format === "ffa4") {
+          statusEl.textContent = `Победил: ${FFA4_LABELS[disp.winner] || disp.winner}`;
+        } else {
+          statusEl.textContent = disp.winner === "w" ? "Победили белые" : "Победили чёрные";
+        }
+      } else if (disp.format === "ffa4") {
         const activeSide = disp.turnSlot || disp.turn || "w";
         if (turnInd) turnInd.style.backgroundColor = activeSide === "w" ? "#ffffff" : activeSide === "r" ? "#ef4444" : activeSide === "b" ? "#18181b" : "#3b82f6";
         if (statusEl) statusEl.textContent = `Ход: ${FFA4_LABELS[activeSide] || activeSide}`;
         if (roleBadge) roleBadge.textContent = `Вы: ${FFA4_LABELS[myRole] || "Зритель"}`;
-      }
       } else {
         const isWhiteTurn = disp.turn === "w";
         if (turnInd) turnInd.style.backgroundColor = isWhiteTurn ? "#ffffff" : "#18181b";
@@ -2443,7 +2449,204 @@
       const size = getBoardSize();
       const k = pieceKind(p);
       const side = pieceSide(p);
+      const w = side === "w";
+      const fwd = w ? -1 : 1;
       const out = [];
+      const seen = new Set();
+
+      const add = (tr, tc, type) => {
+        if (!inside(tr, tc, size)) return;
+        const target = state.board[tr][tc];
+        if (target === "#" || target === " ") return;
+        if (type !== "ranged" && isMyPiece(target)) return;
+        const key = `${tr},${tc},${type}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ tr, tc, type });
+      };
+
+      const addStep = (dr, dc) => {
+        const nr = r + dr, nc = c + dc;
+        if (isWall(state.board, nr, nc)) return;
+        const target = state.board[nr][nc];
+        if (target === ".") add(nr, nc, "move");
+        else if (isEnemy(target, side)) add(nr, nc, "capture");
+      };
+
+      const addSlide = (dirs, maxSteps = size) => {
+        for (const [dr, dc] of dirs) {
+          for (let step = 1; step <= maxSteps; step++) {
+            const nr = r + dr * step, nc = c + dc * step;
+            if (isWall(state.board, nr, nc)) break;
+            const target = state.board[nr][nc];
+            if (target === ".") {
+              add(nr, nc, "move");
+            } else {
+              if (isEnemy(target, side)) add(nr, nc, "capture");
+              break;
+            }
+          }
+        }
+      };
+
+      if (state.variant === "fairy" && state.format !== "ffa4") {
+        if (k === "P") {
+          if (inside(r + fwd, c, size) && state.board[r + fwd][c] === ".") {
+            add(r + fwd, c, "move");
+            const startRow = w ? 12 : 3;
+            if (r === startRow && inside(r + 2 * fwd, c, size) && state.board[r + 2 * fwd][c] === ".") {
+              add(r + 2 * fwd, c, "move");
+            }
+          }
+          for (const dc of [-1, 1]) {
+            const nr = r + fwd, nc = c + dc;
+            if (!inside(nr, nc, size)) continue;
+            const target = state.board[nr][nc];
+            if (target !== "." && target !== "#" && isEnemy(target, side) && target.toUpperCase() !== "H") {
+              add(nr, nc, "capture");
+            }
+          }
+          return out;
+        }
+        if (k === "F") {
+          for (const dc of [-1, 0, 1]) addStep(fwd, dc);
+          return out;
+        }
+        if (k === "V") {
+          addStep(fwd, 0);
+          addStep(0, -1);
+          addStep(0, 1);
+          return out;
+        }
+        if (k === "O") {
+          addStep(fwd, 0);
+          for (const dc of [-1, 1]) {
+            const nr = r + fwd, nc = c + dc;
+            if (!inside(nr, nc, size)) continue;
+            const target = state.board[nr][nc];
+            if (target !== "." && target !== "#" && isEnemy(target, side)) add(nr, nc, "capture");
+          }
+          return out;
+        }
+        if (k === "E") { addSlide(ALL8, 2); return out; }
+        if (k === "X") {
+          const moved = (state.movedPrinces || []).includes(`${r},${c}`);
+          addSlide(ALL8, moved ? 1 : 2);
+          return out;
+        }
+        if (k === "D") { addSlide(ORTHO); for (const [dr, dc] of KNIGHT) addStep(dr, dc); return out; }
+        if (k === "U") { addSlide(DIAG); for (const [dr, dc] of KNIGHT) addStep(dr, dc); return out; }
+        if (k === "L") { addSlide(ORTHO, 2); for (const [dr, dc] of DIAG) addStep(dr, dc); return out; }
+        if (k === "C") {
+          for (const [dr, dc] of ORTHO) {
+            let screen = false;
+            for (let step = 1; step < size; step++) {
+              const nr = r + dr * step, nc = c + dc * step;
+              if (isWall(state.board, nr, nc)) break;
+              const target = state.board[nr][nc];
+              if (!screen) {
+                if (target === ".") add(nr, nc, "move");
+                else screen = true;
+              } else if (target !== ".") {
+                if (isEnemy(target, side) && !isProtectedByBell(state.board, nr, nc, !w)) add(nr, nc, "capture");
+                break;
+              }
+            }
+          }
+          return out;
+        }
+        if (k === "A") {
+          addSlide(ALL8, 2);
+          for (const [dr, dc] of ALL8) {
+            for (let step = 1; step <= 3; step++) {
+              const nr = r + dr * step, nc = c + dc * step;
+              if (isWall(state.board, nr, nc)) break;
+              const target = state.board[nr][nc];
+              if (target !== ".") {
+                if (isEnemy(target, side) && !isProtectedByBell(state.board, nr, nc, !w)) add(nr, nc, "ranged");
+                break;
+              }
+            }
+          }
+          return out;
+        }
+        if (k === "M") { addSlide(ORTHO, 3); return out; }
+        if (k === "H") { addSlide(ORTHO); return out; }
+        if (k === "I") {
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              if (dr !== 0 || dc !== 0) addStep(dr, dc);
+            }
+          }
+          return out;
+        }
+        if (k === "Y") {
+          for (const [dr, dc] of KNIGHT) {
+            addStep(dr, dc);
+            const kr = r + dr, kc = c + dc;
+            if (!isWall(state.board, kr, kc) && state.board[kr][kc] === ".") {
+              for (const [ddr, ddc] of DIAG) {
+                for (let step = 1; step < size; step++) {
+                  const nr = kr + ddr * step, nc = kc + ddc * step;
+                  if (isWall(state.board, nr, nc)) break;
+                  if (state.board[nr][nc] === ".") add(nr, nc, "move");
+                  else {
+                    if (isEnemy(state.board[nr][nc], side)) add(nr, nc, "capture");
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          return out;
+        }
+        if (k === "G") {
+          for (const [dr, dc] of DIAG) {
+            addStep(dr, dc);
+            const dr1 = r + dr, dc1 = c + dc;
+            if (!isWall(state.board, dr1, dc1) && state.board[dr1][dc1] === ".") {
+              for (const [odr, odc] of ORTHO) {
+                for (let step = 1; step < size; step++) {
+                  const nr = dr1 + odr * step, nc = dc1 + odc * step;
+                  if (isWall(state.board, nr, nc)) break;
+                  if (state.board[nr][nc] === ".") add(nr, nc, "move");
+                  else {
+                    if (isEnemy(state.board[nr][nc], side)) add(nr, nc, "capture");
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          return out;
+        }
+        if (k === "J") {
+          const lm = state.lastMove;
+          if (lm && (lm.dx || lm.dy)) addStep(lm.dy, lm.dx);
+          else for (const [dr, dc] of ORTHO) addStep(dr, dc);
+          return out;
+        }
+        if (k === "S") {
+          for (const [dr, dc] of DIAG) {
+            let jumped = false;
+            for (let step = 1; step <= 3; step++) {
+              const nr = r + dr * step, nc = c + dc * step;
+              if (isWall(state.board, nr, nc)) break;
+              const target = state.board[nr][nc];
+              if (target === ".") add(nr, nc, "move");
+              else {
+                if (isEnemy(target, side)) add(nr, nc, "capture");
+                if (jumped) break;
+                jumped = true;
+              }
+            }
+          }
+          return out;
+        }
+        if (k === "W") { for (const [dr, dc] of ALL8) addStep(dr, dc); for (const [dr, dc] of KNIGHT) addStep(dr, dc); return out; }
+        if (k === "Z") { for (const [dr, dc] of CAMEL) addStep(dr, dc); for (const [dr, dc] of DIAG) addStep(dr, dc); return out; }
+        if (k === "B") { addSlide(ALL8, 2); return out; }
+      }
 
       for (let tr = 0; tr < size; tr++) {
         for (let tc = 0; tc < size; tc++) {
@@ -2471,7 +2674,6 @@
               const isCap = capDirs.some(([cdr, cdc]) => tr === r + cdr && tc === c + cdc && target !== ".");
               ok = isFwd1 || isFwd2 || isCap;
             } else {
-              const fwd = side === "w" ? -1 : 1;
               const isFwd1 = tc === c && tr === r + fwd && target === ".";
               const isFwd2 = tc === c && tr === r + 2 * fwd && target === ".";
               const isCap = tr === r + fwd && dc === 1 && target !== ".";
@@ -2544,9 +2746,9 @@
     }
 
     async function onSquareClick(r, c) {
-      if (!isTouchDevice()) clearAnnotations();
+      if (isViewingHistory() || state.winner) return;
       const p = state.board[r][c];
-      if (p === "#") return;
+      if (p === "#" || p === " ") return;
 
       if (selected) {
         const move = legalForSelected.find(m => m.tr === r && m.tc === c);

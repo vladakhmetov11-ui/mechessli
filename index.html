@@ -688,6 +688,7 @@
     };
     let arrows = [];
     let highlights = [];
+    let teamAnnotationsByRole = {};
     let rightDrag = null;
     let dragState = null;
     let suppressNextClick = false;
@@ -715,11 +716,9 @@
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
-      if (endFreq !== null) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
-      }
+      if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(volume, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -729,23 +728,63 @@
 
     function playSound(kind) {
       if (!soundEnabled) return;
-      if (kind === "move") {
-        playTone(210, 0.08, "triangle", 0.16, 110);
-      } else if (kind === "capture") {
-        playTone(320, 0.11, "triangle", 0.2, 95);
-        playTone(140, 0.09, "square", 0.06, 70, 0.015);
-      } else if (kind === "ranged") {
-        playTone(760, 0.14, "sine", 0.12, 240);
-      } else if (kind === "castle") {
-        playTone(220, 0.08, "triangle", 0.15, 130);
-        playTone(260, 0.08, "triangle", 0.15, 140, 0.09);
-      } else if (kind === "check") {
-        playTone(520, 0.14, "sine", 0.12, 480);
-        playTone(660, 0.16, "sine", 0.1, 600, 0.07);
-      } else if (kind === "win") {
-        playTone(440, 0.16, "triangle", 0.14, null, 0);
-        playTone(554, 0.16, "triangle", 0.14, null, 0.11);
-        playTone(659, 0.28, "triangle", 0.16, null, 0.22);
+      try {
+        if (kind === "move") playTone(260, 0.07, "triangle", 0.12, 160);
+        else if (kind === "capture") {
+          playTone(420, 0.09, "sawtooth", 0.14, 140);
+          playTone(180, 0.12, "square", 0.08, 75, 0.03);
+        } else if (kind === "ranged") {
+          playTone(760, 0.08, "sine", 0.12, 320);
+          playTone(240, 0.1, "triangle", 0.1, 90, 0.05);
+        } else if (kind === "castle") {
+          playTone(300, 0.08, "triangle", 0.12, 380);
+          playTone(400, 0.09, "triangle", 0.12, 480, 0.07);
+        } else if (kind === "check") {
+          playTone(520, 0.14, "sawtooth", 0.12, 440);
+          playTone(660, 0.18, "sawtooth", 0.12, 580, 0.1);
+        } else if (kind === "win") {
+          playTone(440, 0.14, "triangle", 0.14, 440, 0);
+          playTone(554, 0.14, "triangle", 0.14, 554, 0.12);
+          playTone(659, 0.26, "triangle", 0.16, 659, 0.24);
+        }
+      } catch (_) {}
+    }
+
+    function clearAnnotations(syncRemote = true) {
+      if (arrows.length === 0 && highlights.length === 0 && !rightDrag) return;
+      arrows = [];
+      highlights = [];
+      rightDrag = null;
+      renderAnnotations();
+      if (syncRemote && mode === "online") {
+        syncAnnotationsToRoom();
+      }
+    }
+
+    function getTeamKeyForRole(role = myRole) {
+      if (role === "w" || role === "w1" || role === "w2") return "w";
+      if (role === "b" || role === "b1" || role === "b2") return "b";
+      return role || "s";
+    }
+
+    async function syncAnnotationsToRoom() {
+      if (mode !== "online" || !db || !roomCode || !user) return;
+      const teamKey = getTeamKeyForRole(myRole);
+      if (teamKey !== "w" && teamKey !== "b") return;
+      try {
+        const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
+        await updateDoc(ref, {
+          [`annotations.${teamKey}.${user.uid}`]: {
+            role: myRole,
+            nick: myNick || "Игрок",
+            arrows,
+            highlights,
+            updatedAt: Date.now(),
+          },
+          updatedAt: Date.now(),
+        });
+      } catch (err) {
+        console.error("Failed to sync annotations:", err);
       }
     }
 
@@ -811,14 +850,6 @@
       return "default";
     }
 
-    function clearAnnotations() {
-      if (arrows.length === 0 && highlights.length === 0 && !rightDrag) return;
-      arrows = [];
-      highlights = [];
-      rightDrag = null;
-      renderAnnotations();
-    }
-
     function boardToSvgCenter(r, c) {
       const size = getBoardSize();
       const cell = 800 / size;
@@ -877,15 +908,30 @@
       const cell = 800 / size;
       let html = "";
 
-      for (const h of highlights) {
+      const allHighlights = [...highlights];
+      const allArrows = [...arrows];
+      if (mode === "online") {
+        for (const entry of Object.values(teamAnnotationsByRole || {})) {
+          if (!entry || entry.uid === user?.uid) continue;
+          if (Array.isArray(entry.highlights)) {
+            for (const h of entry.highlights) allHighlights.push({ ...h, isTeammate: true });
+          }
+          if (Array.isArray(entry.arrows)) {
+            for (const a of entry.arrows) allArrows.push({ ...a, isTeammate: true });
+          }
+        }
+      }
+
+      for (const h of allHighlights) {
         const vr = flipped ? size - 1 - h.r : h.r;
         const vc = flipped ? size - 1 - h.c : h.c;
         const col = ARROW_COLORS[h.color] || ARROW_COLORS.default;
-        html += `<rect x="${vc * cell}" y="${vr * cell}" width="${cell}" height="${cell}" fill="${col.fill}" opacity="0.52" />`;
+        const opacity = h.isTeammate ? "0.34" : "0.52";
+        html += `<rect x="${vc * cell}" y="${vr * cell}" width="${cell}" height="${cell}" fill="${col.fill}" opacity="${opacity}" />`;
       }
 
-      for (const a of arrows) {
-        html += createArrowSvg(a.fr, a.fc, a.tr, a.tc, a.color, false);
+      for (const a of allArrows) {
+        html += createArrowSvg(a.fr, a.fc, a.tr, a.tc, a.color, Boolean(a.isTeammate));
       }
 
       if (rightDrag && (rightDrag.fr !== rightDrag.tr || rightDrag.fc !== rightDrag.tc)) {
@@ -1988,8 +2034,8 @@
         return myRole === activeSlot;
       }
       if (state.format === "2v2") {
-        const activeSlot = state.turnSlot || (state.turn === "w" ? "w1" : "b1");
-        return myRole === activeSlot;
+        const myTeam = getTeamKeyForRole(myRole);
+        return myTeam === state.turn;
       }
       return myRole === state.turn;
     }
@@ -2052,7 +2098,7 @@
     }
 
     async function commitState(nextState, moveObj = null, wasCapture = false) {
-      clearAnnotations();
+      clearAnnotations(false);
       if (nextState.lastMove) {
         justMovedTo = { r: nextState.lastMove.tr, c: nextState.lastMove.tc };
       }
@@ -2070,7 +2116,8 @@
       if (mode === "online" && db && roomCode && user) {
         try {
           const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
-          await updateDoc(ref, {
+          const teamKey = getTeamKeyForRole(myRole);
+          const payload = {
             variant: state.variant,
             format: state.format,
             boardJson: JSON.stringify(state.board),
@@ -2083,7 +2130,17 @@
             castling: state.castling,
             winner: state.winner,
             updatedAt: Date.now(),
-          });
+          };
+          if (teamKey === "w" || teamKey === "b") {
+            payload[`annotations.${teamKey}.${user.uid}`] = {
+              role: myRole,
+              nick: myNick || "Игрок",
+              arrows: [],
+              highlights: [],
+              updatedAt: Date.now(),
+            };
+          }
+          await updateDoc(ref, payload);
         } catch (err) {
           console.error("Failed to sync move:", err);
           showToast("Не удалось отправить ход в комнату");
@@ -2221,6 +2278,18 @@
         const b2El = document.getElementById("player-black2-name");
         if (w2El) w2El.textContent = data.white2Name || "Ожидание...";
         if (b2El) b2El.textContent = data.black2Name || "Ожидание...";
+
+        const teamKey = getTeamKeyForRole(myRole);
+        const teamMap = (data.annotations && data.annotations[teamKey]) || {};
+        const nextTeamAnn = {};
+        for (const [uid, entry] of Object.entries(teamMap)) {
+          nextTeamAnn[uid] = { ...entry, uid };
+          if (user && uid === user.uid) {
+            arrows = Array.isArray(entry.arrows) ? entry.arrows : [];
+            highlights = Array.isArray(entry.highlights) ? entry.highlights : [];
+          }
+        }
+        teamAnnotationsByRole = nextTeamAnn;
         render();
       }, (err) => {
         console.error("Room snapshot error:", err);
@@ -2264,14 +2333,12 @@
         mode = "online";
         roomCode = code;
         myRole = initial.format === "ffa4" ? "w" : (initial.format === "2v2" ? "w1" : "w");
-        flipped = false;
-        state = initial;
+        flipped = getRoleFlip(myRole, initial.format);
         subscribeRoom(code);
         openGameScreen();
-        showToast(`Комната ${code} (${initial.variant === "classic" ? "8×8" : "16×16"} · ${initial.format}) создана!`);
       } catch (err) {
-        console.error(err);
-        showToast("Ошибка создания комнаты");
+        console.error("Failed to create room:", err);
+        showToast("Не удалось создать комнату");
       }
     });
 
@@ -2565,6 +2632,7 @@
         else arrows.push({ fr, fc, tr: sq.r, tc: sq.c, color });
       }
       renderAnnotations();
+      syncAnnotationsToRoom();
     });
 
     window.addEventListener("resize", () => {

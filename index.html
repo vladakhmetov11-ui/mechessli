@@ -72,6 +72,11 @@
       cursor: not-allowed;
       box-shadow: inset 0 0 4px #000;
     }
+    .sq-void  {
+      background-color: #121212;
+      cursor: default;
+      pointer-events: none;
+    }
 
     .sq-selected {
       background-color: #3d5a80 !important;
@@ -147,6 +152,18 @@
       color: #18181b;
       --piece-stroke: #e4e4e7;
       --piece-detail: #a1a1aa;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
+    }
+    .piece-red {
+      color: #dc2626;
+      --piece-stroke: #fee2e2;
+      --piece-detail: #fecaca;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
+    }
+    .piece-blue {
+      color: #2563eb;
+      --piece-stroke: #dbeafe;
+      --piece-detail: #bfdbfe;
       filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
     }
     .piece-glyph {
@@ -227,6 +244,21 @@
   <!-- Уведомление (toast) -->
   <div id="toast" class="fixed top-4 right-4 z-50 hidden bg-[#222] border border-[#444] text-neutral-100 text-sm px-4 py-2.5 rounded-lg shadow-xl transition-opacity"></div>
 
+  <!-- Модальное окно выбора фигуры при превращении пешки -->
+  <div id="promo-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="bg-[#181818] border border-[#333] rounded-2xl p-5 shadow-2xl max-w-sm w-full space-y-4">
+      <div class="text-center">
+        <h3 class="text-base font-bold text-white">Превращение пешки</h3>
+        <p class="text-xs text-neutral-400 mt-0.5">Выберите фигуру</p>
+      </div>
+      <div id="promo-options" class="grid grid-cols-4 gap-2"></div>
+      <button id="promo-cancel" type="button"
+        class="w-full py-2 text-xs font-medium rounded-lg bg-[#242424] hover:bg-[#303030] border border-[#3a3a3a] text-neutral-300 transition cursor-pointer">
+        Отмена
+      </button>
+    </div>
+  </div>
+
   <!-- Лобби -->
   <div id="lobby-screen" class="flex-1 flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-[#181818] border border-[#2c2c2c] rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
@@ -253,6 +285,24 @@
             <button type="button" id="variant-classic" data-variant="classic"
               class="variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer">
               Обычные 8×8
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-neutral-400 mb-1.5">Формат</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="format-1v1" data-format="1v1"
+              class="format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer">
+              1 на 1
+            </button>
+            <button type="button" id="format-2v2" data-format="2v2"
+              class="format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer">
+              2 на 2
+            </button>
+            <button type="button" id="format-ffa4" data-format="ffa4"
+              class="format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer">
+              1×1×1×1
             </button>
           </div>
         </div>
@@ -358,12 +408,20 @@
 
         <div class="grid grid-cols-2 gap-2 text-xs">
           <div class="bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
-            <div class="text-neutral-500 text-[10px]">Белые</div>
+            <div id="slot-label-0" class="text-neutral-500 text-[10px]">Белые</div>
             <div id="player-white-name" class="font-medium text-white truncate">—</div>
           </div>
           <div class="bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
-            <div class="text-neutral-500 text-[10px]">Чёрные</div>
+            <div id="slot-label-1" class="text-neutral-500 text-[10px]">Чёрные</div>
             <div id="player-black-name" class="font-medium text-neutral-300 truncate">—</div>
+          </div>
+          <div id="slot-w2" class="hidden bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
+            <div id="slot-label-2" class="text-neutral-500 text-[10px]">Белые 2</div>
+            <div id="player-white2-name" class="font-medium text-white truncate">—</div>
+          </div>
+          <div id="slot-b2" class="hidden bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
+            <div id="slot-label-3" class="text-neutral-500 text-[10px]">Чёрные 2</div>
+            <div id="player-black2-name" class="font-medium text-neutral-300 truncate">—</div>
           </div>
         </div>
 
@@ -471,6 +529,9 @@
 
     const FILES_16 = "abcdefghijklmnop";
     const FILES_8 = "abcdefgh";
+    const FILES_14 = "abcdefghijklmn";
+    const FFA4_SIDES = ["w", "r", "b", "u"];
+    const FFA4_LABELS = { w: "Белые", r: "Красные", b: "Чёрные", u: "Синие" };
     const ORTHO = [[-1,0],[1,0],[0,-1],[0,1]];
     const DIAG  = [[-1,-1],[-1,1],[1,-1],[1,1]];
     const ALL8  = [...ORTHO, ...DIAG];
@@ -507,12 +568,63 @@
       ];
     }
 
-    function createInitialState(variant = "fairy") {
+    function buildFfa4Board() {
+      const b = Array.from({ length: 14 }, () => Array(14).fill("."));
+      // Вырезаем 4 угла 3×3 для классической доски 4-х игроков 14×14
+      for (let r = 0; r < 14; r++) {
+        for (let c = 0; c < 14; c++) {
+          if ((r < 3 || r > 10) && (c < 3 || c > 10)) b[r][c] = " ";
+        }
+      }
+      const back = ["R", "N", "T", "Q", "K", "T", "N", "R"];
+      // Низ: Белые (w)
+      for (let i = 0; i < 8; i++) {
+        b[13][3 + i] = `w:${back[i]}`;
+        b[12][3 + i] = "w:P";
+      }
+      // Верх: Чёрные (b)
+      for (let i = 0; i < 8; i++) {
+        b[0][3 + i] = `b:${back[i]}`;
+        b[1][3 + i] = "b:P";
+      }
+      // Лево: Красные (r)
+      for (let i = 0; i < 8; i++) {
+        b[3 + i][0] = `r:${back[i]}`;
+        b[3 + i][1] = "r:P";
+      }
+      // Право: Синие (u)
+      for (let i = 0; i < 8; i++) {
+        b[3 + i][13] = `u:${back[i]}`;
+        b[3 + i][12] = "u:P";
+      }
+      return b;
+    }
+
+    function createInitialState(variant = "fairy", format = "1v1") {
+      if (format === "ffa4") {
+        return {
+          variant: "ffa4",
+          format: "ffa4",
+          board: buildFfa4Board(),
+          turn: "w",
+          turnSlot: "w",
+          eliminated: [],
+          history: [],
+          lastMove: null,
+          movedPrinces: [],
+          enPassant: null,
+          castling: null,
+          winner: null,
+        };
+      }
       const isClassic = variant === "classic";
       return {
         variant,
+        format: format === "2v2" ? "2v2" : "1v1",
         board: isClassic ? buildClassicBoard() : buildFairyBoard(),
         turn: "w",
+        turnSlot: "w1",
+        eliminated: [],
         history: [],
         lastMove: null,
         movedPrinces: [],
@@ -522,11 +634,29 @@
       };
     }
 
+    function nextTurnSlot(currentSlot, s = state) {
+      if (s.format === "ffa4") {
+        const elim = new Set(s.eliminated || []);
+        const idx = FFA4_SIDES.indexOf(currentSlot || s.turn || "w");
+        for (let step = 1; step <= 4; step++) {
+          const candidate = FFA4_SIDES[(idx + step) % 4];
+          if (!elim.has(candidate)) return candidate;
+        }
+        return "w";
+      }
+      if (currentSlot === "w1") return "b1";
+      if (currentSlot === "b1") return "w2";
+      if (currentSlot === "w2") return "b2";
+      return "w1";
+    }
+
     function getBoardSize(s = state) {
+      if (s.format === "ffa4" || s.variant === "ffa4") return 14;
       return s.variant === "classic" ? 8 : 16;
     }
 
     function getFiles(s = state) {
+      if (s.format === "ffa4" || s.variant === "ffa4") return FILES_14;
       return s.variant === "classic" ? FILES_8 : FILES_16;
     }
 
@@ -534,7 +664,8 @@
     // 2. СОСТОЯНИЕ ИГРЫ И НАСТРОЙКИ FIREBASE
     // =========================================================================
     let selectedVariant = "fairy";
-    let state = createInitialState("fairy");
+    let selectedFormat = "1v1";
+    let state = createInitialState("fairy", "1v1");
 
     let mode = "local";
     let roomCode = null;
@@ -560,7 +691,7 @@
     let lastCaptureAt = null;
     let soundEnabled = true;
     let audioCtx = null;
-
+    let pendingPromotion = null;
     function getAudioCtx() {
       if (!soundEnabled) return null;
       if (!audioCtx) {
@@ -656,6 +787,16 @@
         btn.className = active
           ? "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
           : "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
+      });
+    }
+
+    function setSelectedFormat(format) {
+      selectedFormat = format === "ffa4" ? "ffa4" : (format === "2v2" ? "2v2" : "1v1");
+      document.querySelectorAll(".format-btn").forEach((btn) => {
+        const active = btn.dataset.format === selectedFormat;
+        btn.className = active
+          ? "format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
+          : "format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
       });
     }
 
@@ -812,10 +953,38 @@
     // 3. ЛОГИКА ПРАВИЛ ХОДА (16x16 И КЛАССИЧЕСКИЕ 8x8)
     // =========================================================================
     const inside = (r, c, size = getBoardSize()) => r >= 0 && r < size && c >= 0 && c < size;
-    const isWall = (b, r, c) => !inside(r, c, b.length) || b[r][c] === "#";
-    const isWhite = (p) => p !== "." && p !== "#" && p === p.toUpperCase();
-    const isEnemy = (p, w) => p !== "." && p !== "#" && isWhite(p) !== w;
-    const isOwn = (p, w) => p !== "." && p !== "#" && isWhite(p) === w;
+    const isVoid = (p) => p === " ";
+    const isWall = (b, r, c) => !inside(r, c, b.length) || b[r][c] === "#" || b[r][c] === " ";
+    const pieceSide = (p) => {
+      if (!p || p === "." || p === "#" || p === " ") return null;
+      if (p.includes(":")) return p.split(":")[0];
+      return p === p.toUpperCase() ? "w" : "b";
+    };
+    const pieceKind = (p) => {
+      if (!p || p === "." || p === "#" || p === " ") return "";
+      const code = p.includes(":") ? p.split(":")[1] : p;
+      return code.toUpperCase();
+    };
+    const isWhite = (p) => pieceSide(p) === "w";
+    const isEnemy = (p, sideOrWhite) => {
+      const s = pieceSide(p);
+      if (!s) return false;
+      const mySide = typeof sideOrWhite === "boolean" ? (sideOrWhite ? "w" : "b") : sideOrWhite;
+      return s !== mySide;
+    };
+    const isOwn = (p, sideOrWhite) => {
+      const s = pieceSide(p);
+      if (!s) return false;
+      const mySide = typeof sideOrWhite === "boolean" ? (sideOrWhite ? "w" : "b") : sideOrWhite;
+      return s === mySide;
+    };
+    const pieceCssClass = (p) => {
+      const side = pieceSide(p);
+      if (side === "r") return "piece-red";
+      if (side === "u") return "piece-blue";
+      if (side === "b") return "piece-black";
+      return "piece-white";
+    };
     const coordStr = (r, c, s = state) => `${getFiles(s)[c]}${getBoardSize(s) - r}`;
 
     function isProtectedByBell(b, r, c, defenderWhite) {
@@ -1061,6 +1230,9 @@
     }
 
     function getMovesForPiece(r, c, s = state) {
+      if (s.format === "ffa4" || s.variant === "ffa4") {
+        return getFfa4MovesForPiece(r, c, s);
+      }
       if (s.variant === "classic") {
         return getClassicMovesForPiece(r, c, s);
       }
@@ -1208,66 +1380,199 @@
             add(dr1, dc1, "capture");
           }
         }
-      } else if (k === "J") {
-        if (s.lastMove && (s.lastMove.dx !== 0 || s.lastMove.dy !== 0)) {
-          const { dx, dy } = s.lastMove;
-          addStep(dy, dx);
-        } else {
-          for (const [dr, dc] of ORTHO) addStep(dr, dc);
-        }
-      } else if (k === "S") {
-        for (const [dr, dc] of DIAG) {
-          let jumped = 0;
-          for (let step = 1; step <= 3; step++) {
-            const nr = r + dr * step, nc = c + dc * step;
-            if (isWall(b, nr, nc)) break;
-            if (b[nr][nc] === ".") {
-              add(nr, nc, "move");
-            } else {
-              if (canCaptureTarget(p, b[nr][nc], b, nr, nc)) add(nr, nc, "capture");
-              jumped++;
-              if (jumped > 1) break;
-            }
-          }
-        }
-      } else if (k === "W") {
-        for (const [dr, dc] of ALL8) addStep(dr, dc);
-        for (const [dr, dc] of KNIGHT) addStep(dr, dc);
-      } else if (k === "Z") {
-        for (const [dr, dc] of CAMEL) addStep(dr, dc);
-        for (const [dr, dc] of DIAG) addStep(dr, dc);
-      } else if (k === "B") {
-        addSlide(ALL8, 2);
-      } else if (k === "P") {
-        const startRow = w ? 12 : 3;
-        if (!isWall(b, r + fwd, c) && b[r + fwd][c] === ".") {
-          add(r + fwd, c, "move");
-          if (r === startRow && !isWall(b, r + 2 * fwd, c) && b[r + 2 * fwd][c] === ".") {
-            add(r + 2 * fwd, c, "move");
-          }
-        }
-        for (const dc of [-1, 1]) {
-          const nr = r + fwd, nc = c + dc;
-          if (!isWall(b, nr, nc) && canCaptureTarget(p, b[nr][nc], b, nr, nc)) add(nr, nc, "capture");
-        }
-      } else if (k === "F") {
-        for (const dc of [-1, 0, 1]) addStep(fwd, dc);
-      } else if (k === "V") {
-        addStep(fwd, 0);
-        addStep(0, -1);
-        addStep(0, 1);
-      } else if (k === "O") {
-        if (!isWall(b, r + fwd, c) && b[r + fwd][c] === ".") add(r + fwd, c, "move");
-        for (const dc of [-1, 1]) {
-          const nr = r + fwd, nc = c + dc;
-          if (!isWall(b, nr, nc) && canCaptureTarget(p, b[nr][nc], b, nr, nc)) add(nr, nc, "capture");
-        }
       }
-
       return out;
     }
 
-    function applyMoveToState(fr, fc, move) {
+    function getFfa4MovesForPiece(r, c, s = state) {
+      const b = s.board;
+      const p = b[r][c];
+      const side = pieceSide(p);
+      const k = pieceKind(p);
+      if (!side || !k) return [];
+      const elim = new Set(s.eliminated || []);
+      if (elim.has(side)) return [];
+      const size = 14;
+      const out = [];
+
+      const addStep = (dr, dc) => {
+        const nr = r + dr, nc = c + dc;
+        if (isWall(b, nr, nc)) return;
+        const cell = b[nr][nc];
+        if (cell === ".") out.push({ tr: nr, tc: nc, type: "move" });
+        else if (isEnemy(cell, side)) out.push({ tr: nr, tc: nc, type: "capture" });
+      };
+
+      const addSlide = (dirs) => {
+        for (const [dr, dc] of dirs) {
+          for (let step = 1; step < size; step++) {
+            const nr = r + dr * step, nc = c + dc * step;
+            if (isWall(b, nr, nc)) break;
+            const cell = b[nr][nc];
+            if (cell === ".") out.push({ tr: nr, tc: nc, type: "move" });
+            else {
+              if (isEnemy(cell, side)) out.push({ tr: nr, tc: nc, type: "capture" });
+              break;
+            }
+          }
+        }
+      };
+
+      if (k === "P") {
+        const dir = side === "w" ? [-1, 0] : side === "b" ? [1, 0] : side === "r" ? [0, 1] : [0, -1];
+        const capDirs = side === "w" ? [[-1, -1], [-1, 1]]
+          : side === "b" ? [[1, -1], [1, 1]]
+          : side === "r" ? [[-1, 1], [1, 1]]
+          : [[-1, -1], [1, -1]];
+        const nr = r + dir[0], nc = c + dir[1];
+        if (!isWall(b, nr, nc) && b[nr][nc] === ".") {
+          out.push({ tr: nr, tc: nc, type: "move" });
+          const isStart = (side === "w" && r === 12) || (side === "b" && r === 1) || (side === "r" && c === 1) || (side === "u" && c === 12);
+          const nr2 = r + dir[0] * 2, nc2 = c + dir[1] * 2;
+          if (isStart && !isWall(b, nr2, nc2) && b[nr2][nc2] === ".") {
+            out.push({ tr: nr2, tc: nc2, type: "move" });
+          }
+        }
+        for (const [cdr, cdc] of capDirs) {
+          const cr = r + cdr, cc = c + cdc;
+          if (!isWall(b, cr, cc) && isEnemy(b[cr][cc], side)) {
+            out.push({ tr: cr, tc: cc, type: "capture" });
+          }
+        }
+      } else if (k === "N") {
+        for (const [dr, dc] of KNIGHT) addStep(dr, dc);
+      } else if (k === "T") {
+        addSlide(DIAG);
+      } else if (k === "R") {
+        addSlide(ORTHO);
+      } else if (k === "Q") {
+        addSlide(ALL8);
+      } else if (k === "K") {
+        for (const [dr, dc] of ALL8) addStep(dr, dc);
+      }
+      return out;
+    }
+
+    function eliminateArmy(board, victimSide) {
+      for (let r = 0; r < board.length; r++) {
+        for (let c = 0; c < board[r].length; c++) {
+          if (pieceSide(board[r][c]) === victimSide) {
+            board[r][c] = ".";
+          }
+        }
+      }
+    }
+
+    function isPromotionMove(fr, fc, move, s = state) {
+      const p = s.board[fr][fc];
+      if (!p || p === "." || p === "#" || p === " ") return false;
+      const side = pieceSide(p);
+      const k = pieceKind(p);
+      if (s.format === "ffa4" || s.variant === "ffa4") {
+        if (k !== "P") return false;
+        return (side === "w" && move.tr === 0) ||
+               (side === "b" && move.tr === 13) ||
+               (side === "r" && move.tc === 13) ||
+               (side === "u" && move.tc === 0);
+      }
+      const w = side === "w";
+      if (s.variant === "classic") {
+        return k === "P" && ((w && move.tr === 0) || (!w && move.tr === 7));
+      }
+      const isPawnType = ["P", "F", "V", "O"].includes(k);
+      return isPawnType && ((w && move.tr === 0) || (!w && move.tr === 15));
+    }
+
+    function openPromotionDialog(fr, fc, move, onChoose) {
+      const p = state.board[fr][fc];
+      const side = pieceSide(p);
+      const w = side === "w";
+      const modal = document.getElementById("promo-modal");
+      const optionsEl = document.getElementById("promo-options");
+      const choices = (state.variant === "classic" || state.format === "ffa4")
+        ? ["Q", "R", "T", "N"]
+        : ["D", "U", "X", "G"];
+
+      optionsEl.innerHTML = "";
+      for (const code of choices) {
+        const pieceChar = state.format === "ffa4" ? `${side}:${code}` : (w ? code : code.toLowerCase());
+        const info = PIECE_INFO[code] || { name: code };
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl bg-[#222] hover:bg-[#323232] border border-[#3a3a3a] hover:border-white/60 transition cursor-pointer";
+        btn.innerHTML = `
+          <div class="piece ${pieceCssClass(pieceChar)} w-12 h-12">${getPieceInnerHtml(pieceChar)}</div>
+          <span class="text-[11px] font-medium text-neutral-200">${info.name}</span>
+        `;
+        btn.addEventListener("click", () => {
+          closePromotionDialog();
+          onChoose(code);
+        });
+        optionsEl.appendChild(btn);
+      }
+
+      pendingPromotion = { fr, fc, move };
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closePromotionDialog() {
+      pendingPromotion = null;
+      const modal = document.getElementById("promo-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    document.getElementById("promo-cancel").addEventListener("click", () => {
+      closePromotionDialog();
+      render();
+    });
+
+    function applyMoveToState(fr, fc, move, promoCode = null) {
+      if (state.format === "ffa4" || state.variant === "ffa4") {
+        const next = structuredClone(state);
+        const b = next.board;
+        const p = b[fr][fc];
+        const side = pieceSide(p);
+        const k = pieceKind(p);
+        const { tr, tc } = move;
+        const target = b[tr][tc];
+        const targetSide = pieceSide(target);
+        const targetKind = pieceKind(target);
+
+        b[fr][fc] = ".";
+        let placed = p;
+        if (isPromotionMove(fr, fc, move, next)) {
+          const chosenPromo = (promoCode || "Q").toUpperCase();
+          placed = `${side}:${chosenPromo}`;
+        }
+        b[tr][tc] = placed;
+
+        const elim = new Set(next.eliminated || []);
+        let elimMsg = "";
+        if (targetSide && targetSide !== side && targetKind === "K") {
+          eliminateArmy(b, targetSide);
+          elim.add(targetSide);
+          elimMsg = ` · Король ${FFA4_LABELS[targetSide]} пал, армия снята!`;
+          showToast(`Король ${FFA4_LABELS[targetSide]} съеден! Все его фигуры убраны с доски.`);
+        }
+        next.eliminated = Array.from(elim);
+
+        const alive = FFA4_SIDES.filter((s) => !elim.has(s));
+        if (alive.length === 1) {
+          next.winner = alive[0];
+        }
+
+        const info = PIECE_INFO[k] || { name: k };
+        const notation = `${FFA4_LABELS[side]}: ${info.name} ${coordStr(fr, fc, state)}${target !== "." ? "×" : "→"}${coordStr(tr, tc, state)}${elimMsg}`;
+        next.history = [...state.history, notation];
+        next.lastMove = { fr, fc, tr, tc, piece: p, dx: tc - fc, dy: tr - fr, isRanged: false };
+
+        const nextSlot = nextTurnSlot(state.turnSlot || side, next);
+        next.turnSlot = nextSlot;
+        next.turn = nextSlot;
+        return next;
+      }
       if (state.variant === "classic") {
         const p = state.board[fr][fc];
         const w = isWhite(p);
@@ -1276,6 +1581,12 @@
         const target = state.board[tr][tc];
         const next = simulateClassicMoveRaw(state, fr, fc, move);
         const b = next.board;
+
+        const isPromo = k === "P" && ((w && tr === 0) || (!w && tr === 7));
+        const chosenPromo = promoCode ? promoCode.toUpperCase() : "Q";
+        if (isPromo) {
+          b[tr][tc] = w ? chosenPromo : chosenPromo.toLowerCase();
+        }
 
         next.enPassant = (k === "P" && Math.abs(tr - fr) === 2)
           ? { r: (fr + tr) / 2, c: fc }
@@ -1306,8 +1617,9 @@
           notation = tc === 6 ? "0-0 (короткая рокировка)" : "0-0-0 (длинная рокировка)";
         } else if (type === "enpassant") {
           notation += " (на проходе)";
-        } else if (k === "P" && ((w && tr === 0) || (!w && tr === 7))) {
-          notation += " → Ферзь";
+        } else if (isPromo) {
+          const promoInfo = PIECE_INFO[chosenPromo] || { name: chosenPromo };
+          notation += ` → ${promoInfo.name}`;
         }
 
         const nextTurn = w ? "b" : "w";
@@ -1330,6 +1642,11 @@
         next.history = [...state.history, notation];
         next.lastMove = { fr, fc, tr, tc, piece: p, dx: tc - fc, dy: tr - fr, isRanged: false };
         next.turn = nextTurn;
+        if (next.format === "2v2") {
+          next.turnSlot = nextTurnSlot(state.turnSlot || (w ? "w1" : "b1"));
+        } else {
+          next.turnSlot = nextTurn === "w" ? "w1" : "b1";
+        }
         return next;
       }
 
@@ -1348,7 +1665,8 @@
         b[tr][tc] = p;
         const isPawnType = ["P", "F", "V", "O"].includes(p.toUpperCase());
         if (isPawnType && ((w && tr === 0) || (!w && tr === 15))) {
-          b[tr][tc] = w ? "D" : "d";
+          const chosenPromo = promoCode ? promoCode.toUpperCase() : "D";
+          b[tr][tc] = w ? chosenPromo : chosenPromo.toLowerCase();
         }
         if (p.toUpperCase() === "X") {
           next.movedPrinces = next.movedPrinces.filter(x => x !== `${fr},${fc}`);
@@ -1382,7 +1700,14 @@
 
       next.history = [...next.history, notation];
       next.lastMove = { fr, fc, tr, tc, piece: p, dx: tc - fc, dy: tr - fr, isRanged };
-      if (!next.winner) next.turn = w ? "b" : "w";
+      if (!next.winner) {
+        next.turn = w ? "b" : "w";
+        if (next.format === "2v2") {
+          next.turnSlot = nextTurnSlot(state.turnSlot || (w ? "w1" : "b1"));
+        } else {
+          next.turnSlot = next.turn === "w" ? "w1" : "b1";
+        }
+      }
 
       return next;
     }
@@ -1448,7 +1773,35 @@
 
       const variantLabel = document.getElementById("game-variant-label");
       if (variantLabel) {
-        variantLabel.textContent = state.variant === "classic" ? "Обычные 8×8" : "Сказочные 16×16";
+        if (state.format === "ffa4" || state.variant === "ffa4") {
+          variantLabel.textContent = "14×14 · 1×1×1×1";
+        } else {
+          const sizeLabel = state.variant === "classic" ? "Обычные 8×8" : "Сказочные 16×16";
+          variantLabel.textContent = state.format === "2v2" ? `${sizeLabel} · 2×2` : sizeLabel;
+        }
+      }
+
+      const slotW2 = document.getElementById("slot-w2");
+      const slotB2 = document.getElementById("slot-b2");
+      const slotLabel0 = document.getElementById("slot-label-0");
+      const slotLabel1 = document.getElementById("slot-label-1");
+      const slotLabel2 = document.getElementById("slot-label-2");
+      const slotLabel3 = document.getElementById("slot-label-3");
+      if (slotW2 && slotB2) {
+        const showExtra = state.format === "2v2" || state.format === "ffa4";
+        slotW2.classList.toggle("hidden", !showExtra);
+        slotB2.classList.toggle("hidden", !showExtra);
+      }
+      if (state.format === "ffa4") {
+        if (slotLabel0) slotLabel0.textContent = "Белые";
+        if (slotLabel1) slotLabel1.textContent = "Красные";
+        if (slotLabel2) slotLabel2.textContent = "Чёрные";
+        if (slotLabel3) slotLabel3.textContent = "Синие";
+      } else {
+        if (slotLabel0) slotLabel0.textContent = "Белые";
+        if (slotLabel1) slotLabel1.textContent = "Чёрные";
+        if (slotLabel2) slotLabel2.textContent = "Белые 2";
+        if (slotLabel3) slotLabel3.textContent = "Чёрные 2";
       }
 
       const statusEl = document.getElementById("game-status");
@@ -1458,27 +1811,36 @@
         statusEl.textContent = "Ничья (пат)!";
         turnDot.className = "w-3 h-3 rounded-full bg-neutral-400 shrink-0";
       } else if (state.winner) {
-        statusEl.textContent = `Победа ${state.winner === "w" ? "белых" : "чёрных"}!`;
-        turnDot.className = `w-3 h-3 rounded-full ${state.winner === "w" ? "bg-white" : "bg-black border border-neutral-400"} shrink-0`;
+        const winName = FFA4_LABELS[state.winner] || (state.winner === "w" ? "белых" : "чёрных");
+        statusEl.textContent = `Победа: ${winName}!`;
+        turnDot.className = `w-3 h-3 rounded-full ${state.winner === "r" ? "bg-red-500" : state.winner === "u" ? "bg-blue-500" : state.winner === "b" ? "bg-black border border-neutral-400" : "bg-white"} shrink-0`;
+      } else if (state.format === "ffa4") {
+        const active = state.turnSlot || state.turn || "w";
+        statusEl.textContent = `Ход: ${FFA4_LABELS[active] || active}`;
+        const dotCls = active === "r" ? "bg-red-500" : active === "u" ? "bg-blue-500" : active === "b" ? "bg-[#1a1a1a] border border-neutral-400" : "bg-white";
+        turnDot.className = `w-3 h-3 rounded-full ${dotCls} shrink-0`;
       } else {
         const kingPos = state.variant === "classic" ? findKingClassic(state.board, state.turn === "w") : null;
         const inCheck = kingPos ? isSquareAttackedClassic(state.board, kingPos.r, kingPos.c, state.turn !== "w") : false;
-        statusEl.textContent = `${state.turn === "w" ? "Ход белых" : "Ход чёрных"}${inCheck ? " · Шах!" : ""}`;
+        const slotNum = state.format === "2v2"
+          ? ((state.turnSlot === "w2" || state.turnSlot === "b2") ? " (2)" : " (1)")
+          : "";
+        statusEl.textContent = `${state.turn === "w" ? "Ход белых" : "Ход чёрных"}${slotNum}${inCheck ? " · Шах!" : ""}`;
         turnDot.className = `w-3 h-3 rounded-full ${state.turn === "w" ? "bg-white" : "bg-[#1a1a1a] border border-neutral-400"} shrink-0`;
       }
 
       const roleBadge = document.getElementById("role-badge");
-      if (mode === "local") roleBadge.textContent = "Локально";
-      else roleBadge.textContent = myRole === "w" ? "Вы: Белые" : myRole === "b" ? "Вы: Чёрные" : "Зритель";
+      if (mode === "local") roleBadge.textContent = state.format === "ffa4" ? "Локально 1×1×1×1" : (state.format === "2v2" ? "Локально 2×2" : "Локально");
+      else if (state.format === "ffa4" && FFA4_LABELS[myRole]) roleBadge.textContent = `Вы: ${FFA4_LABELS[myRole]}`;
+      else if (myRole === "w" || myRole === "w1") roleBadge.textContent = state.format === "2v2" ? "Вы: Белые 1" : "Вы: Белые";
+      else if (myRole === "w2") roleBadge.textContent = "Вы: Белые 2";
+      else if (myRole === "b" || myRole === "b1") roleBadge.textContent = state.format === "2v2" ? "Вы: Чёрные 1" : "Вы: Чёрные";
+      else if (myRole === "b2") roleBadge.textContent = "Вы: Чёрные 2";
+      else roleBadge.textContent = "Зритель";
 
       const lm = state.lastMove;
-      const checkedKing = (!state.winner && state.variant === "classic")
-        ? (() => {
-            const kp = findKingClassic(state.board, state.turn === "w");
-            if (kp && isSquareAttackedClassic(state.board, kp.r, kp.c, state.turn !== "w")) return kp;
-            return null;
-          })()
-        : null;
+      const kingPos = state.variant === "classic" ? findKingClassic(state.board, state.turn === "w") : null;
+      const checkedKing = (kingPos && isSquareAttackedClassic(state.board, kingPos.r, kingPos.c, state.turn !== "w")) ? kingPos : null;
 
       for (let vr = 0; vr < size; vr++) {
         for (let vc = 0; vc < size; vc++) {
@@ -1487,6 +1849,11 @@
           const p = state.board[r][c];
           const sq = document.createElement("div");
 
+          if (p === " ") {
+            sq.className = "sq sq-void";
+            boardEl.appendChild(sq);
+            continue;
+          }
           if (p === "#") {
             sq.className = "sq sq-wall";
             boardEl.appendChild(sq);
@@ -1508,18 +1875,22 @@
           }
 
           if (p !== ".") {
-            const info = PIECE_INFO[p.toUpperCase()] || { glyph: p, tag: "" };
+            const k = pieceKind(p);
+            const side = pieceSide(p);
+            const info = PIECE_INFO[k] || { glyph: k, tag: "" };
             const pieceEl = document.createElement("div");
-            pieceEl.className = `piece ${isWhite(p) ? "piece-white" : "piece-black"}`;
+            pieceEl.className = `piece ${pieceCssClass(p)}`;
             if (justMovedTo && justMovedTo.r === r && justMovedTo.c === c) {
               pieceEl.classList.add("piece-land");
             }
-            pieceEl.innerHTML = getPieceInnerHtml(p);
+            pieceEl.innerHTML = getPieceInnerHtml(k);
             sq.appendChild(pieceEl);
-            if (canIMove() && (isWhite(p) ? "w" : "b") === state.turn) {
+            const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
+            if (canIMove() && side === activeSide) {
               sq.classList.add("sq-can-drag");
             }
-            sq.title = `${info.name} (${isWhite(p) ? "Белые" : "Чёрные"}) — ${info.rule}`;
+            const sideName = FFA4_LABELS[side] || (side === "w" ? "Белые" : "Чёрные");
+            sq.title = `${info.name} (${sideName}) — ${info.rule}`;
             sq.addEventListener("mouseenter", () => {
               if (!selected && !dragState) updatePieceInfo(p);
             });
@@ -1543,6 +1914,14 @@
     function canIMove() {
       if (state.winner) return false;
       if (mode === "local") return true;
+      if (state.format === "ffa4") {
+        const activeSlot = state.turnSlot || state.turn || "w";
+        return myRole === activeSlot;
+      }
+      if (state.format === "2v2") {
+        const activeSlot = state.turnSlot || (state.turn === "w" ? "w1" : "b1");
+        return myRole === activeSlot;
+      }
       return myRole === state.turn;
     }
 
@@ -1557,9 +1936,21 @@
           const fr = selected.r, fc = selected.c;
           const movingPiece = state.board[fr][fc];
           const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
-          const next = applyMoveToState(fr, fc, move);
           selected = null;
           legalForSelected = [];
+
+          if (isPromotionMove(fr, fc, move)) {
+            openPromotionDialog(fr, fc, move, (promoCode) => {
+              const next = applyMoveToState(fr, fc, move, promoCode);
+              animateMoveFlight(fr, fc, move.tr, move.tc, movingPiece, async () => {
+                if (wasCapture) lastCaptureAt = { r: move.tr, c: move.tc };
+                await commitState(next, move, wasCapture);
+              });
+            });
+            return;
+          }
+
+          const next = applyMoveToState(fr, fc, move);
           if (move.type === "ranged") {
             lastCaptureAt = { r: move.tr, c: move.tc };
             playSound("ranged");
@@ -1576,8 +1967,8 @@
 
       if (p !== ".") {
         updatePieceInfo(p);
-        const pieceColor = isWhite(p) ? "w" : "b";
-        if (canIMove() && pieceColor === state.turn) {
+        const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
+        if (canIMove() && pieceSide(p) === activeSide) {
           selected = { r, c };
           legalForSelected = getMovesForPiece(r, c);
         } else {
@@ -1612,8 +2003,10 @@
           const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
           await updateDoc(ref, {
             variant: state.variant,
+            format: state.format,
             boardJson: JSON.stringify(state.board),
             turn: state.turn,
+            turnSlot: state.turnSlot || "w1",
             history: state.history,
             lastMove: state.lastMove,
             movedPrinces: state.movedPrinces,
@@ -1634,6 +2027,9 @@
     // =========================================================================
     document.querySelectorAll(".variant-btn").forEach((btn) => {
       btn.addEventListener("click", () => setSelectedVariant(btn.dataset.variant));
+    });
+    document.querySelectorAll(".format-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setSelectedFormat(btn.dataset.format));
     });
 
     function generateCode() {
@@ -1656,11 +2052,15 @@
       unsubRoom = onSnapshot(ref, (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
-        const v = data.variant === "classic" ? "classic" : "fairy";
+        const v = data.variant === "classic" ? "classic" : (data.variant === "ffa4" ? "ffa4" : "fairy");
+        const f = data.format === "ffa4" ? "ffa4" : (data.format === "2v2" ? "2v2" : "1v1");
         state = {
           variant: v,
+          format: f,
           board: JSON.parse(data.boardJson),
           turn: data.turn || "w",
+          turnSlot: data.turnSlot || (data.turn === "b" ? "b1" : "w1"),
+          eliminated: data.eliminated || [],
           history: data.history || [],
           lastMove: data.lastMove || null,
           movedPrinces: data.movedPrinces || [],
@@ -1670,6 +2070,10 @@
         };
         document.getElementById("player-white-name").textContent = data.whiteName || "Ожидание...";
         document.getElementById("player-black-name").textContent = data.blackName || "Ожидание...";
+        const w2El = document.getElementById("player-white2-name");
+        const b2El = document.getElementById("player-black2-name");
+        if (w2El) w2El.textContent = data.white2Name || "Ожидание...";
+        if (b2El) b2El.textContent = data.black2Name || "Ожидание...";
         render();
       }, (err) => {
         console.error("Room snapshot error:", err);
@@ -1684,14 +2088,16 @@
         return;
       }
       const code = generateCode();
-      const initial = createInitialState(selectedVariant);
+      const initial = createInitialState(selectedVariant, selectedFormat);
       try {
         const ref = doc(db, "artifacts", appId, "public", "data", "rooms", code);
         await setDoc(ref, {
           code,
           variant: initial.variant,
+          format: initial.format,
           boardJson: JSON.stringify(initial.board),
           turn: initial.turn,
+          turnSlot: initial.turnSlot,
           history: initial.history,
           lastMove: null,
           movedPrinces: [],
@@ -1702,16 +2108,20 @@
           whiteName: myNick,
           blackUid: null,
           blackName: null,
+          white2Uid: null,
+          white2Name: null,
+          black2Uid: null,
+          black2Name: null,
           updatedAt: Date.now(),
         });
         mode = "online";
         roomCode = code;
-        myRole = "w";
+        myRole = initial.format === "ffa4" ? "w" : (initial.format === "2v2" ? "w1" : "w");
         flipped = false;
         state = initial;
         subscribeRoom(code);
         openGameScreen();
-        showToast(`Комната ${code} (${initial.variant === "classic" ? "8×8" : "16×16"}) создана!`);
+        showToast(`Комната ${code} (${initial.variant === "classic" ? "8×8" : "16×16"} · ${initial.format}) создана!`);
       } catch (err) {
         console.error(err);
         showToast("Ошибка создания комнаты");
@@ -1732,17 +2142,50 @@
           return;
         }
         const data = snap.data();
+        const is2v2 = data.format === "2v2";
+        const isFfa4 = data.format === "ffa4";
         if (data.whiteUid === user.uid) {
-          myRole = "w";
+          myRole = is2v2 ? "w1" : "w";
           flipped = false;
-        } else if (!data.blackUid || data.blackUid === user.uid) {
+        } else if (is2v2 && data.white2Uid === user.uid) {
+          myRole = "w2";
+          flipped = false;
+        } else if (data.blackUid === user.uid) {
+          myRole = isFfa4 ? "r" : (is2v2 ? "b1" : "b");
+          flipped = !isFfa4;
+        } else if (isFfa4 && data.white2Uid === user.uid) {
           myRole = "b";
+          flipped = false;
+        } else if (isFfa4 && data.black2Uid === user.uid) {
+          myRole = "u";
+          flipped = false;
+        } else if (is2v2 && data.black2Uid === user.uid) {
+          myRole = "b2";
           flipped = true;
+        } else if (!data.blackUid) {
+          myRole = isFfa4 ? "r" : (is2v2 ? "b1" : "b");
+          flipped = !isFfa4;
           await updateDoc(ref, { blackUid: user.uid, blackName: myNick });
+        } else if (isFfa4 && !data.white2Uid) {
+          myRole = "b";
+          flipped = false;
+          await updateDoc(ref, { white2Uid: user.uid, white2Name: myNick });
+        } else if (isFfa4 && !data.black2Uid) {
+          myRole = "u";
+          flipped = false;
+          await updateDoc(ref, { black2Uid: user.uid, black2Name: myNick });
+        } else if (is2v2 && !data.white2Uid) {
+          myRole = "w2";
+          flipped = false;
+          await updateDoc(ref, { white2Uid: user.uid, white2Name: myNick });
+        } else if (is2v2 && !data.black2Uid) {
+          myRole = "b2";
+          flipped = true;
+          await updateDoc(ref, { black2Uid: user.uid, black2Name: myNick });
         } else {
           myRole = "s";
           flipped = false;
-          showToast("Оба места заняты — вы зашли как зритель");
+          showToast("Все места заняты — вы зашли как зритель");
         }
         mode = "online";
         roomCode = code;
@@ -1759,14 +2202,27 @@
       roomCode = null;
       myRole = "w";
       flipped = false;
-      state = createInitialState(selectedVariant);
-      document.getElementById("player-white-name").textContent = "Игрок 1";
-      document.getElementById("player-black-name").textContent = "Игрок 2";
+      state = createInitialState(selectedVariant, selectedFormat);
+      if (selectedFormat === "ffa4") {
+        document.getElementById("player-white-name").textContent = "Белые";
+        document.getElementById("player-black-name").textContent = "Красные";
+        const w2El = document.getElementById("player-white2-name");
+        const b2El = document.getElementById("player-black2-name");
+        if (w2El) w2El.textContent = "Чёрные";
+        if (b2El) b2El.textContent = "Синие";
+      } else {
+        document.getElementById("player-white-name").textContent = "Игрок 1";
+        document.getElementById("player-black-name").textContent = "Игрок 2";
+        const w2El = document.getElementById("player-white2-name");
+        const b2El = document.getElementById("player-black2-name");
+        if (w2El) w2El.textContent = "Игрок 3";
+        if (b2El) b2El.textContent = "Игрок 4";
+      }
       openGameScreen();
     });
 
     document.getElementById("btn-new-game").addEventListener("click", async () => {
-      const fresh = createInitialState(state.variant || selectedVariant);
+      const fresh = createInitialState(state.variant || selectedVariant, state.format || selectedFormat);
       selected = null;
       legalForSelected = [];
       await commitState(fresh);
@@ -1819,8 +2275,8 @@
       if (!canIMove()) return;
       const p = state.board[r][c];
       if (!p || p === "." || p === "#") return;
-      const pieceColor = isWhite(p) ? "w" : "b";
-      if (pieceColor !== state.turn) return;
+      const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
+      if (pieceSide(p) !== activeSide) return;
 
       const moves = getMovesForPiece(r, c);
       if (moves.length === 0) return;
@@ -1854,7 +2310,7 @@
 
         const sqSize = boardEl.getBoundingClientRect().width / getBoardSize();
         const ghost = document.createElement("div");
-        ghost.className = `piece drag-ghost ${isWhite(dragState.piece) ? "piece-white" : "piece-black"}`;
+        ghost.className = `piece drag-ghost ${pieceCssClass(dragState.piece)}`;
         ghost.style.width = `${sqSize * 0.92}px`;
         ghost.style.height = `${sqSize * 0.92}px`;
         ghost.innerHTML = getPieceInnerHtml(dragState.piece);
@@ -1899,12 +2355,24 @@
         const move = ds.moves.find(m => m.tr === targetSq.r && m.tc === targetSq.c);
         if (move && canIMove()) {
           const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
+          selected = null;
+          legalForSelected = [];
+
+          if (isPromotionMove(ds.fr, ds.fc, move)) {
+            openPromotionDialog(ds.fr, ds.fc, move, async (promoCode) => {
+              if (wasCapture || move.type === "ranged") {
+                lastCaptureAt = { r: move.tr, c: move.tc };
+              }
+              const next = applyMoveToState(ds.fr, ds.fc, move, promoCode);
+              await commitState(next, move, wasCapture);
+            });
+            return;
+          }
+
           if (wasCapture || move.type === "ranged") {
             lastCaptureAt = { r: move.tr, c: move.tc };
           }
           const next = applyMoveToState(ds.fr, ds.fc, move);
-          selected = null;
-          legalForSelected = [];
           await commitState(next, move, wasCapture);
           return;
         }

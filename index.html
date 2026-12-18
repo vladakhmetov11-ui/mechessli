@@ -199,6 +199,21 @@
     .piece-land {
       animation: pieceLand 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
     }
+    @keyframes capturePulse {
+      0%   { box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0.9); background-color: rgba(239, 68, 68, 0.38); }
+      100% { box-shadow: inset 0 0 0 14px rgba(239, 68, 68, 0); background-color: transparent; }
+    }
+    .sq-capture-fx {
+      animation: capturePulse 0.36s ease-out;
+    }
+    .flying-piece {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9998;
+      transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), top 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translate(-50%, -50%) scale(1.06);
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+    }
     .sq-can-drag {
       cursor: grab;
     }
@@ -285,6 +300,10 @@
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <span id="role-badge" class="text-[11px] font-medium px-2.5 py-1 rounded-md bg-[#222] border border-[#333] text-neutral-300">Локально</span>
+          <button id="btn-sound" title="Включить / выключить звук"
+            class="text-xs px-2.5 py-1 rounded-md bg-[#1e1e1e] hover:bg-[#2a2a2a] border border-[#333] text-neutral-300 cursor-pointer">
+            🔊
+          </button>
           <button id="btn-flip" title="Перевернуть доску"
             class="text-xs px-2.5 py-1 rounded-md bg-[#1e1e1e] hover:bg-[#2a2a2a] border border-[#333] text-neutral-300 cursor-pointer">
             ⇅
@@ -538,6 +557,97 @@
     let dragState = null;
     let suppressNextClick = false;
     let justMovedTo = null;
+    let lastCaptureAt = null;
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = "sine", volume = 0.14, endFreq = null, delay = 0) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playSound(kind) {
+      if (!soundEnabled) return;
+      if (kind === "move") {
+        playTone(210, 0.08, "triangle", 0.16, 110);
+      } else if (kind === "capture") {
+        playTone(320, 0.11, "triangle", 0.2, 95);
+        playTone(140, 0.09, "square", 0.06, 70, 0.015);
+      } else if (kind === "ranged") {
+        playTone(760, 0.14, "sine", 0.12, 240);
+      } else if (kind === "castle") {
+        playTone(220, 0.08, "triangle", 0.15, 130);
+        playTone(260, 0.08, "triangle", 0.15, 140, 0.09);
+      } else if (kind === "check") {
+        playTone(520, 0.14, "sine", 0.12, 480);
+        playTone(660, 0.16, "sine", 0.1, 600, 0.07);
+      } else if (kind === "win") {
+        playTone(440, 0.16, "triangle", 0.14, null, 0);
+        playTone(554, 0.16, "triangle", 0.14, null, 0.11);
+        playTone(659, 0.28, "triangle", 0.16, null, 0.22);
+      }
+    }
+
+    function animateMoveFlight(fr, fc, tr, tc, piece, onDone) {
+      const fromEl = getSquareEl(fr, fc);
+      const toEl = getSquareEl(tr, tc);
+      if (!fromEl || !toEl || !piece || piece === "." || piece === "#") {
+        onDone();
+        return;
+      }
+      const fromRect = fromEl.getBoundingClientRect();
+      const toRect = toEl.getBoundingClientRect();
+      const size = Math.min(fromRect.width, fromRect.height) * 0.92;
+
+      const ghost = document.createElement("div");
+      ghost.className = `piece flying-piece ${isWhite(piece) ? "piece-white" : "piece-black"}`;
+      ghost.style.width = `${size}px`;
+      ghost.style.height = `${size}px`;
+      ghost.style.left = `${fromRect.left + fromRect.width / 2}px`;
+      ghost.style.top = `${fromRect.top + fromRect.height / 2}px`;
+      ghost.innerHTML = getPieceInnerHtml(piece);
+      document.body.appendChild(ghost);
+
+      const srcPiece = fromEl.querySelector(".piece");
+      if (srcPiece) srcPiece.style.visibility = "hidden";
+
+      requestAnimationFrame(() => {
+        ghost.style.left = `${toRect.left + toRect.width / 2}px`;
+        ghost.style.top = `${toRect.top + toRect.height / 2}px`;
+        ghost.style.transform = "translate(-50%, -50%) scale(1)";
+      });
+
+      setTimeout(() => {
+        ghost.remove();
+        onDone();
+      }, 220);
+    }
 
     function setSelectedVariant(variant) {
       selectedVariant = variant === "classic" ? "classic" : "fairy";
@@ -1386,6 +1496,7 @@
           sq.className = `sq ${(r + c) % 2 === 0 ? "sq-light" : "sq-dark"}`;
           if (selected && selected.r === r && selected.c === c) sq.classList.add("sq-selected");
           if (checkedKing && checkedKing.r === r && checkedKing.c === c) sq.classList.add("sq-check");
+          if (lastCaptureAt && lastCaptureAt.r === r && lastCaptureAt.c === c) sq.classList.add("sq-capture-fx");
           if (lm && lm.fr === r && lm.fc === c) sq.classList.add("sq-last-from");
           if (lm && lm.tr === r && lm.tc === c) sq.classList.add("sq-last-to");
 
@@ -1426,6 +1537,7 @@
         }
       }
       justMovedTo = null;
+      lastCaptureAt = null;
     }
 
     function canIMove() {
@@ -1442,10 +1554,22 @@
       if (selected) {
         const move = legalForSelected.find(m => m.tr === r && m.tc === c);
         if (move && canIMove()) {
-          const next = applyMoveToState(selected.r, selected.c, move);
+          const fr = selected.r, fc = selected.c;
+          const movingPiece = state.board[fr][fc];
+          const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
+          const next = applyMoveToState(fr, fc, move);
           selected = null;
           legalForSelected = [];
-          await commitState(next);
+          if (move.type === "ranged") {
+            lastCaptureAt = { r: move.tr, c: move.tc };
+            playSound("ranged");
+            await commitState(next);
+          } else {
+            animateMoveFlight(fr, fc, move.tr, move.tc, movingPiece, async () => {
+              if (wasCapture) lastCaptureAt = { r: move.tr, c: move.tc };
+              await commitState(next, move, wasCapture);
+            });
+          }
           return;
         }
       }
@@ -1467,10 +1591,19 @@
       render();
     }
 
-    async function commitState(nextState) {
+    async function commitState(nextState, moveObj = null, wasCapture = false) {
       clearAnnotations();
       if (nextState.lastMove) {
         justMovedTo = { r: nextState.lastMove.tr, c: nextState.lastMove.tc };
+      }
+      if (moveObj) {
+        const lastHist = nextState.history[nextState.history.length - 1] || "";
+        if (nextState.winner && nextState.winner !== "draw") playSound("win");
+        else if (lastHist.endsWith("+")) playSound("check");
+        else if (moveObj.type === "castle") playSound("castle");
+        else if (moveObj.type === "ranged") playSound("ranged");
+        else if (wasCapture) playSound("capture");
+        else playSound("move");
       }
       state = nextState;
       render();
@@ -1647,8 +1780,14 @@
       document.body.appendChild(temp);
       temp.select();
       document.execCommand("copy");
-      document.body.removeChild(temp);
+      temp.remove();
       showToast(`Код ${roomCode} скопирован`);
+    });
+
+    document.getElementById("btn-sound").addEventListener("click", (e) => {
+      soundEnabled = !soundEnabled;
+      e.currentTarget.textContent = soundEnabled ? "🔊" : "🔇";
+      showToast(soundEnabled ? "Звук включён" : "Звук выключен");
     });
 
     document.getElementById("btn-flip").addEventListener("click", () => {
@@ -1759,10 +1898,14 @@
       if (targetSq) {
         const move = ds.moves.find(m => m.tr === targetSq.r && m.tc === targetSq.c);
         if (move && canIMove()) {
+          const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
+          if (wasCapture || move.type === "ranged") {
+            lastCaptureAt = { r: move.tr, c: move.tc };
+          }
           const next = applyMoveToState(ds.fr, ds.fc, move);
           selected = null;
           legalForSelected = [];
-          await commitState(next);
+          await commitState(next, move, wasCapture);
           return;
         }
       }

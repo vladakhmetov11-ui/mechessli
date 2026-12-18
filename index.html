@@ -38,6 +38,9 @@
       border: 1px solid #2e2e2e;
       background: #181818;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
     }
 
     .arrow-layer {
@@ -55,7 +58,8 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      touch-action: manipulation;
+      touch-action: none;
+      -webkit-touch-callout: none;
       transition: background-color 0.1s ease;
     }
 
@@ -242,6 +246,7 @@
     }
     .sq-can-drag {
       cursor: grab;
+      touch-action: none;
     }
     .sq-can-drag:active {
       cursor: grabbing;
@@ -1024,6 +1029,9 @@
     window.addEventListener("pointermove", (e) => {
       if (!dragState) return;
       if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+      if (e.pointerType === "touch" || dragState.active) {
+        e.preventDefault();
+      }
       const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
       if (!dragState.active && dist > 6) {
         dragState.active = true;

@@ -407,22 +407,26 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2 text-xs">
-          <div class="bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
+          <button type="button" id="slot-btn-0" data-slot-index="0"
+            class="slot-btn text-left bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2 transition cursor-pointer">
             <div id="slot-label-0" class="text-neutral-500 text-[10px]">Белые</div>
             <div id="player-white-name" class="font-medium text-white truncate">—</div>
-          </div>
-          <div class="bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
+          </button>
+          <button type="button" id="slot-btn-1" data-slot-index="1"
+            class="slot-btn text-left bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2 transition cursor-pointer">
             <div id="slot-label-1" class="text-neutral-500 text-[10px]">Чёрные</div>
             <div id="player-black-name" class="font-medium text-neutral-300 truncate">—</div>
-          </div>
-          <div id="slot-w2" class="hidden bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
+          </button>
+          <button type="button" id="slot-btn-2" data-slot-index="2"
+            class="slot-btn hidden text-left bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2 transition cursor-pointer">
             <div id="slot-label-2" class="text-neutral-500 text-[10px]">Белые 2</div>
             <div id="player-white2-name" class="font-medium text-white truncate">—</div>
-          </div>
-          <div id="slot-b2" class="hidden bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2">
+          </button>
+          <button type="button" id="slot-btn-3" data-slot-index="3"
+            class="slot-btn hidden text-left bg-[#121212] border border-[#262626] rounded-lg px-2.5 py-2 transition cursor-pointer">
             <div id="slot-label-3" class="text-neutral-500 text-[10px]">Чёрные 2</div>
             <div id="player-black2-name" class="font-medium text-neutral-300 truncate">—</div>
-          </div>
+          </button>
         </div>
 
         <div class="flex gap-2">
@@ -1783,6 +1787,10 @@
 
       const slotW2 = document.getElementById("slot-w2");
       const slotB2 = document.getElementById("slot-b2");
+      const slotBtn0 = document.getElementById("slot-btn-0");
+      const slotBtn1 = document.getElementById("slot-btn-1");
+      const slotBtn2 = document.getElementById("slot-btn-2");
+      const slotBtn3 = document.getElementById("slot-btn-3");
       const slotLabel0 = document.getElementById("slot-label-0");
       const slotLabel1 = document.getElementById("slot-label-1");
       const slotLabel2 = document.getElementById("slot-label-2");
@@ -1791,6 +1799,11 @@
         const showExtra = state.format === "2v2" || state.format === "ffa4";
         slotW2.classList.toggle("hidden", !showExtra);
         slotB2.classList.toggle("hidden", !showExtra);
+      }
+      if (slotBtn2 && slotBtn3) {
+        const showExtra = state.format === "2v2" || state.format === "ffa4";
+        slotBtn2.classList.toggle("hidden", !showExtra);
+        slotBtn3.classList.toggle("hidden", !showExtra);
       }
       if (state.format === "ffa4") {
         if (slotLabel0) slotLabel0.textContent = "Белые";
@@ -1803,97 +1816,19 @@
         if (slotLabel2) slotLabel2.textContent = "Белые 2";
         if (slotLabel3) slotLabel3.textContent = "Чёрные 2";
       }
-
-      const statusEl = document.getElementById("game-status");
-      const turnDot = document.getElementById("turn-indicator");
-
-      if (state.winner === "draw") {
-        statusEl.textContent = "Ничья (пат)!";
-        turnDot.className = "w-3 h-3 rounded-full bg-neutral-400 shrink-0";
-      } else if (state.winner) {
-        const winName = FFA4_LABELS[state.winner] || (state.winner === "w" ? "белых" : "чёрных");
-        statusEl.textContent = `Победа: ${winName}!`;
-        turnDot.className = `w-3 h-3 rounded-full ${state.winner === "r" ? "bg-red-500" : state.winner === "u" ? "bg-blue-500" : state.winner === "b" ? "bg-black border border-neutral-400" : "bg-white"} shrink-0`;
-      } else if (state.format === "ffa4") {
-        const active = state.turnSlot || state.turn || "w";
-        statusEl.textContent = `Ход: ${FFA4_LABELS[active] || active}`;
-        const dotCls = active === "r" ? "bg-red-500" : active === "u" ? "bg-blue-500" : active === "b" ? "bg-[#1a1a1a] border border-neutral-400" : "bg-white";
-        turnDot.className = `w-3 h-3 rounded-full ${dotCls} shrink-0`;
-      } else {
-        const kingPos = state.variant === "classic" ? findKingClassic(state.board, state.turn === "w") : null;
-        const inCheck = kingPos ? isSquareAttackedClassic(state.board, kingPos.r, kingPos.c, state.turn !== "w") : false;
-        const slotNum = state.format === "2v2"
-          ? ((state.turnSlot === "w2" || state.turnSlot === "b2") ? " (2)" : " (1)")
-          : "";
-        statusEl.textContent = `${state.turn === "w" ? "Ход белых" : "Ход чёрных"}${slotNum}${inCheck ? " · Шах!" : ""}`;
-        turnDot.className = `w-3 h-3 rounded-full ${state.turn === "w" ? "bg-white" : "bg-[#1a1a1a] border border-neutral-400"} shrink-0`;
-      }
-
-      const roleBadge = document.getElementById("role-badge");
-      if (mode === "local") roleBadge.textContent = state.format === "ffa4" ? "Локально 1×1×1×1" : (state.format === "2v2" ? "Локально 2×2" : "Локально");
-      else if (state.format === "ffa4" && FFA4_LABELS[myRole]) roleBadge.textContent = `Вы: ${FFA4_LABELS[myRole]}`;
-      else if (myRole === "w" || myRole === "w1") roleBadge.textContent = state.format === "2v2" ? "Вы: Белые 1" : "Вы: Белые";
-      else if (myRole === "w2") roleBadge.textContent = "Вы: Белые 2";
-      else if (myRole === "b" || myRole === "b1") roleBadge.textContent = state.format === "2v2" ? "Вы: Чёрные 1" : "Вы: Чёрные";
-      else if (myRole === "b2") roleBadge.textContent = "Вы: Чёрные 2";
-      else roleBadge.textContent = "Зритель";
-
-      const lm = state.lastMove;
-      const kingPos = state.variant === "classic" ? findKingClassic(state.board, state.turn === "w") : null;
-      const checkedKing = (kingPos && isSquareAttackedClassic(state.board, kingPos.r, kingPos.c, state.turn !== "w")) ? kingPos : null;
-
-      for (let vr = 0; vr < size; vr++) {
-        for (let vc = 0; vc < size; vc++) {
-          const r = flipped ? size - 1 - vr : vr;
-          const c = flipped ? size - 1 - vc : vc;
-          const p = state.board[r][c];
-          const sq = document.createElement("div");
-
-          if (p === " ") {
-            sq.className = "sq sq-void";
-            boardEl.appendChild(sq);
-            continue;
-          }
-          if (p === "#") {
-            sq.className = "sq sq-wall";
-            boardEl.appendChild(sq);
-            continue;
-          }
-
-          sq.className = `sq ${(r + c) % 2 === 0 ? "sq-light" : "sq-dark"}`;
-          if (selected && selected.r === r && selected.c === c) sq.classList.add("sq-selected");
-          if (checkedKing && checkedKing.r === r && checkedKing.c === c) sq.classList.add("sq-check");
-          if (lastCaptureAt && lastCaptureAt.r === r && lastCaptureAt.c === c) sq.classList.add("sq-capture-fx");
-          if (lm && lm.fr === r && lm.fc === c) sq.classList.add("sq-last-from");
-          if (lm && lm.tr === r && lm.tc === c) sq.classList.add("sq-last-to");
-
-          const move = legalForSelected.find(m => m.tr === r && m.tc === c);
-          if (move) {
-            if (move.type === "move" || move.type === "castle") sq.classList.add("hint-move");
-            else if (move.type === "capture" || move.type === "enpassant") sq.classList.add("hint-capture");
-            else if (move.type === "ranged") sq.classList.add("hint-ranged");
-          }
-
-          if (p !== ".") {
-            const k = pieceKind(p);
-            const side = pieceSide(p);
-            const info = PIECE_INFO[k] || { glyph: k, tag: "" };
-            const pieceEl = document.createElement("div");
-            pieceEl.className = `piece ${pieceCssClass(p)}`;
-            if (justMovedTo && justMovedTo.r === r && justMovedTo.c === c) {
-              pieceEl.classList.add("piece-land");
-            }
-            pieceEl.innerHTML = getPieceInnerHtml(k);
-            sq.appendChild(pieceEl);
-            const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
-            if (canIMove() && side === activeSide) {
-              sq.classList.add("sq-can-drag");
-            }
-            const sideName = FFA4_LABELS[side] || (side === "w" ? "Белые" : "Чёрные");
-            sq.title = `${info.name} (${sideName}) — ${info.rule}`;
-            sq.addEventListener("mouseenter", () => {
-              if (!selected && !dragState) updatePieceInfo(p);
-            });
+      const slotRoles = getRoomSlotRoles(state.format);
+      [slotBtn0, slotBtn1, slotBtn2, slotBtn3].forEach((btn, idx) => {
+        if (!btn) return;
+        const role = slotRoles[idx];
+        const isMine = mode === "online" && myRole === role;
+        const isOnlineSelectable = mode === "online" && Boolean(roomCode);
+        btn.classList.toggle("border-white/70", isMine);
+        btn.classList.toggle("bg-[#1d2430]", isMine);
+        btn.classList.toggle("border-[#262626]", !isMine);
+        btn.classList.toggle("hover:border-[#4b5563]", isOnlineSelectable && !isMine);
+        btn.classList.toggle("cursor-pointer", isOnlineSelectable);
+        btn.classList.toggle("cursor-default", !isOnlineSelectable);
+      });
           }
 
           sq.addEventListener("click", () => {
@@ -2045,6 +1980,84 @@
       document.getElementById("room-code-display").textContent = roomCode || "ЛОКАЛЬНО";
       render();
     }
+
+    function getRoomSlotRoles(format = state.format) {
+      if (format === "ffa4") return ["w", "r", "b", "u"];
+      if (format === "2v2") return ["w1", "b1", "w2", "b2"];
+      return ["w", "b", "w2", "b2"];
+    }
+
+    function getRoleFlip(role, format = state.format) {
+      if (format === "ffa4") return false;
+      return role === "b" || role === "b1" || role === "b2";
+    }
+
+    async function claimRoomSlot(slotIndex) {
+      if (mode !== "online" || !db || !roomCode || !user) return;
+      const roles = getRoomSlotRoles(state.format);
+      const targetRole = roles[slotIndex];
+      if (!targetRole) return;
+
+      const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
+      try {
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const data = snap.data();
+        const uid = user.uid;
+
+        const slotDefs = state.format === "ffa4"
+          ? [
+              { role: "w", uidKey: "whiteUid", nameKey: "whiteName" },
+              { role: "r", uidKey: "blackUid", nameKey: "blackName" },
+              { role: "b", uidKey: "white2Uid", nameKey: "white2Name" },
+              { role: "u", uidKey: "black2Uid", nameKey: "black2Name" },
+            ]
+          : [
+              { role: "w1", uidKey: "whiteUid", nameKey: "whiteName" },
+              { role: "b1", uidKey: "blackUid", nameKey: "blackName" },
+              { role: "w2", uidKey: "white2Uid", nameKey: "white2Name" },
+              { role: "b2", uidKey: "black2Uid", nameKey: "black2Name" },
+            ];
+
+        const chosen = slotDefs[slotIndex];
+        if (!chosen) return;
+
+        const currentOwner = data[chosen.uidKey];
+        if (currentOwner && currentOwner !== uid) {
+          showToast("Этот слот уже занят другим игроком");
+          return;
+        }
+
+        const updates = {};
+        for (const def of slotDefs) {
+          if (data[def.uidKey] === uid && def.uidKey !== chosen.uidKey) {
+            updates[def.uidKey] = null;
+            updates[def.nameKey] = null;
+          }
+        }
+        updates[chosen.uidKey] = uid;
+        updates[chosen.nameKey] = myNick || "Игрок";
+        updates.updatedAt = Date.now();
+
+        await updateDoc(ref, updates);
+        myRole = state.format === "1v1"
+          ? (chosen.role === "w1" ? "w" : chosen.role === "b1" ? "b" : chosen.role)
+          : chosen.role;
+        flipped = getRoleFlip(myRole, state.format);
+        render();
+        showToast(`Вы перешли за команду: ${document.getElementById(`slot-label-${slotIndex}`)?.textContent || myRole}`);
+      } catch (err) {
+        console.error("Failed to claim room slot:", err);
+        showToast("Не удалось сменить команду");
+      }
+    }
+
+    document.querySelectorAll(".slot-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.slotIndex);
+        if (!Number.isNaN(idx)) claimRoomSlot(idx);
+      });
+    });
 
     function subscribeRoom(code) {
       if (unsubRoom) unsubRoom();

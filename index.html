@@ -55,6 +55,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      touch-action: manipulation;
       transition: background-color 0.1s ease;
     }
 
@@ -841,36 +842,51 @@
     let mode = "local";
     let roomCode = null;
     let myRole = "w";
-    let myNick = "Игрок";
+    let myNick = "";
+    let unsubRoom = null;
     let flipped = false;
     let selected = null;
     let legalForSelected = [];
-    let unsubRoom = null;
-
-    const ARROW_COLORS = {
-      default: { fill: "rgba(255, 170, 0, 0.82)", stroke: "rgba(255, 170, 0, 0.9)" },
-      green:   { fill: "rgba(105, 189, 85, 0.82)", stroke: "rgba(105, 189, 85, 0.9)" },
-      blue:    { fill: "rgba(72, 168, 234, 0.82)", stroke: "rgba(72, 168, 234, 0.9)" },
-      red:     { fill: "rgba(235, 97, 80, 0.82)", stroke: "rgba(235, 97, 80, 0.9)" },
-    };
-    let arrows = [];
-    let highlights = [];
-    let teamAnnotationsByRole = {};
-    let rightDrag = null;
     let dragState = null;
     let suppressNextClick = false;
-    let justMovedTo = null;
-    let lastCaptureAt = null;
+    let pendingPromotion = null;
+    let premovesEnabled = true;
+    let premove = null;
     let soundEnabled = true;
     let soundVolume = 0.8;
     let boardTheme = "dark";
-    let premovesEnabled = true;
     let arrowsEnabled = true;
     let coordsEnabled = true;
-    let premove = null;
-    let pendingPromotion = null;
+    let arrows = [];
+    let highlights = [];
+    let rightDrag = null;
+    let teamAnnotationsByRole = {};
+    let justMovedTo = null;
+    let lastCaptureAt = null;
     let snapshots = [];
     let viewIndex = -1;
+    let audioCtx = null;
+
+    const ARROW_COLORS = {
+      default: { fill: "rgba(245, 158, 11, 0.85)" },
+      green: { fill: "rgba(34, 197, 94, 0.85)" },
+      blue: { fill: "rgba(59, 130, 246, 0.85)" },
+      red: { fill: "rgba(239, 68, 68, 0.85)" },
+    };
+
+    function getTeamKeyForRole(role) {
+      if (role === "w" || role === "w1" || role === "w2") return "w";
+      if (role === "b" || role === "b1" || role === "b2") return "b";
+      return role;
+    }
+
+    function clearPremove() {
+      premove = null;
+    }
+
+    function isViewingHistory() {
+      return viewIndex >= 0 && viewIndex < snapshots.length - 1;
+    }
 
     function makeSnapshotFromState(s) {
       return {
@@ -887,39 +903,36 @@
     }
 
     function ensureSnapshotsSynced() {
-      const histLen = (state.history || []).length;
+      const historyLen = (state.history || []).length;
       if (snapshots.length === 0) {
         snapshots = [makeSnapshotFromState(state)];
       }
-      if (snapshots.length === histLen + 1) {
-        snapshots[snapshots.length - 1] = makeSnapshotFromState(state);
-      } else if (snapshots.length < histLen + 1) {
-        while (snapshots.length < histLen + 1) {
+      if (snapshots.length !== historyLen + 1) {
+        if (historyLen === 0) {
+          snapshots = [makeSnapshotFromState(state)];
+        } else {
+          const base = snapshots[0] || makeSnapshotFromState(state);
+          snapshots = [base];
+          for (let i = 1; i < historyLen; i++) {
+            snapshots.push(snapshots[snapshots.length - 1]);
+          }
           snapshots.push(makeSnapshotFromState(state));
         }
+      } else {
+        snapshots[snapshots.length - 1] = makeSnapshotFromState(state);
       }
-    }
-
-    function isViewingHistory() {
-      return viewIndex >= 0 && viewIndex < snapshots.length - 1;
+      if (viewIndex >= snapshots.length) viewIndex = -1;
     }
 
     function getDisplayedState() {
-      if (!isViewingHistory()) return state;
-      const snap = snapshots[viewIndex];
-      if (!snap) return state;
-      return { ...state, ...snap };
+      if (isViewingHistory() && snapshots[viewIndex]) {
+        return { ...state, ...snapshots[viewIndex] };
+      }
+      return state;
     }
 
-    function getTeamKeyForRole(role) {
-      if (role === "w" || role === "w1" || role === "w2") return "w";
-      if (role === "b" || role === "b1" || role === "b2") return "b";
-      return role;
-    }
-
-    let audioCtx = null;
     function getAudioCtx() {
-      if (!soundEnabled || soundVolume <= 0) return null;
+      if (!soundEnabled) return null;
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       if (!audioCtx) audioCtx = new Ctx();
@@ -928,27 +941,21 @@
     }
 
     function playSound(kind) {
-      if (!soundEnabled || soundVolume <= 0) return;
-      if (kind === "move") playTone(260, 0.08, "triangle", 0.12, 160);
-      else if (kind === "capture") {
-        playTone(180, 0.11, "sawtooth", 0.12, 70);
-        playTone(520, 0.07, "triangle", 0.08, 220, 0.02);
-      } else if (kind === "ranged") {
-        playTone(760, 0.11, "sine", 0.1, 280);
-      } else if (kind === "castle") {
-        playTone(250, 0.08, "triangle", 0.1, 330);
-        playTone(340, 0.09, "triangle", 0.1, 420, 0.07);
+      if (!soundEnabled) return;
+      if (kind === "move") playTone(260, 0.08, "triangle", 0.14, 170);
+      else if (kind === "capture") playTone(190, 0.13, "sawtooth", 0.16, 85);
+      else if (kind === "ranged") playTone(620, 0.11, "sine", 0.12, 240);
+      else if (kind === "castle") {
+        playTone(250, 0.07, "triangle", 0.13, 190, 0);
+        playTone(300, 0.08, "triangle", 0.13, 220, 0.08);
       } else if (kind === "check") {
-        playTone(520, 0.14, "sawtooth", 0.11, 390);
+        playTone(520, 0.12, "square", 0.1, 440, 0);
+        playTone(660, 0.16, "square", 0.1, 520, 0.09);
       } else if (kind === "win") {
-        playTone(440, 0.14, "triangle", 0.12, 554, 0);
-        playTone(554, 0.14, "triangle", 0.12, 659, 0.11);
-        playTone(659, 0.28, "triangle", 0.14, 880, 0.22);
+        playTone(440, 0.14, "triangle", 0.14, 440, 0);
+        playTone(554, 0.14, "triangle", 0.14, 554, 0.12);
+        playTone(659, 0.25, "triangle", 0.16, 659, 0.24);
       }
-    }
-
-    function clearPremove() {
-      premove = null;
     }
 
     async function syncAnnotationsToRoom() {
@@ -961,7 +968,7 @@
           [`annotations.${teamKey}.${user.uid}`]: {
             role: myRole,
             nick: myNick || "Игрок",
-            arrows: arrows.slice(0, 40),
+            arrows: arrows.slice(0, 30),
             highlights: highlights.slice(0, 40),
             updatedAt: Date.now(),
           },
@@ -971,6 +978,132 @@
       }
     }
 
+    function cleanupDragState(ds) {
+      if (!ds) return;
+      if (ds.hoverEl) ds.hoverEl.classList.remove("sq-drag-over");
+      if (ds.ghost) ds.ghost.remove();
+      if (ds.sourceEl) ds.sourceEl.classList.remove("piece-dragging-source");
+      document.querySelectorAll(".drag-ghost").forEach((el) => el.remove());
+      document.querySelectorAll(".piece-dragging-source").forEach((el) => el.classList.remove("piece-dragging-source"));
+    }
+
+    function onSquarePointerDown(e, r, c) {
+      if (e.button !== 0) return;
+      if (isViewingHistory() || state.winner) return;
+      const p = state.board[r][c];
+      if (!p || p === "." || p === "#") return;
+      const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
+      const canNow = canIMove() && pieceSide(p) === activeSide;
+      const canPre = !canIMove() && premovesEnabled && isMyPiece(p);
+      if (!canNow && !canPre) return;
+
+      const moves = canNow ? getMovesForPiece(r, c) : getPremoveCandidates(r, c);
+      if (moves.length === 0) return;
+
+      if (dragState) {
+        cleanupDragState(dragState);
+        dragState = null;
+      }
+
+      dragState = {
+        pointerId: e.pointerId,
+        fr: r,
+        fc: c,
+        piece: p,
+        moves,
+        isPremoveDrag: canPre,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        ghost: null,
+        hoverEl: null,
+        sourceEl: getSquareEl(r, c)?.querySelector(".piece") || null,
+      };
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+      if (!dragState.active && dist > 6) {
+        dragState.active = true;
+        selected = { r: dragState.fr, c: dragState.fc };
+        legalForSelected = dragState.moves;
+        updatePieceInfo(dragState.piece);
+        render();
+
+        dragState.sourceEl = getSquareEl(dragState.fr, dragState.fc)?.querySelector(".piece") || null;
+        if (dragState.sourceEl) dragState.sourceEl.classList.add("piece-dragging-source");
+
+        const sqSize = boardEl.getBoundingClientRect().width / getBoardSize();
+        const ghost = document.createElement("div");
+        ghost.className = `piece drag-ghost ${pieceCssClass(dragState.piece)}`;
+        ghost.style.width = `${sqSize * 0.92}px`;
+        ghost.style.height = `${sqSize * 0.92}px`;
+        ghost.innerHTML = getPieceInnerHtml(dragState.piece);
+        document.body.appendChild(ghost);
+        dragState.ghost = ghost;
+      }
+
+      if (dragState.active && dragState.ghost) {
+        dragState.ghost.style.left = `${e.clientX}px`;
+        dragState.ghost.style.top = `${e.clientY}px`;
+        const targetSq = getSquareFromEvent(e);
+        if (dragState.hoverEl) {
+          dragState.hoverEl.classList.remove("sq-drag-over");
+          dragState.hoverEl = null;
+        }
+        if (targetSq) {
+          const el = getSquareEl(targetSq.r, targetSq.c);
+          if (el) {
+            el.classList.add("sq-drag-over");
+            dragState.hoverEl = el;
+          }
+        }
+      }
+    });
+
+    async function finishPointerDrag(e, cancelled = false) {
+      if (!dragState) return;
+      if (dragState.pointerId !== undefined && e && e.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+      const ds = dragState;
+      dragState = null;
+
+      cleanupDragState(ds);
+
+      if (!ds.active || cancelled) {
+        render();
+        return;
+      }
+
+      suppressNextClick = true;
+      setTimeout(() => { suppressNextClick = false; }, 120);
+
+      const targetSq = getSquareFromEvent(e);
+      if (targetSq) {
+        const move = ds.moves.find(m => m.tr === targetSq.r && m.tc === targetSq.c);
+        if (move && canIMove() && !ds.isPremoveDrag) {
+          await executeMove(ds.fr, ds.fc, move);
+          return;
+        }
+        if (move && premovesEnabled && isMyPiece(ds.piece) && !canIMove()) {
+          premove = { fr: ds.fr, fc: ds.fc, tr: move.tr, tc: move.tc, promo: null };
+          selected = null;
+          legalForSelected = [];
+          showToast("Премув сохранён");
+          render();
+          return;
+        }
+      }
+      render();
+    }
+
+    window.addEventListener("pointerup", (e) => finishPointerDrag(e, false));
+    window.addEventListener("pointercancel", (e) => finishPointerDrag(e, true));
+    window.addEventListener("blur", () => finishPointerDrag(null, true));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) finishPointerDrag(null, true);
+    });
     function clearAnnotations(sync = true) {
       arrows = [];
       highlights = [];
@@ -3032,108 +3165,6 @@
       const vc = flipped ? size - 1 - c : c;
       return boardEl.children[vr * size + vc] || null;
     }
-
-    function onSquarePointerDown(e, r, c) {
-      if (e.button !== 0) return;
-      if (isViewingHistory() || state.winner) return;
-      const p = state.board[r][c];
-      if (!p || p === "." || p === "#") return;
-      const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
-      const canNow = canIMove() && pieceSide(p) === activeSide;
-      const canPre = !canIMove() && premovesEnabled && isMyPiece(p);
-      if (!canNow && !canPre) return;
-
-      const moves = canNow ? getMovesForPiece(r, c) : getPremoveCandidates(r, c);
-      if (moves.length === 0) return;
-
-      dragState = {
-        fr: r,
-        fc: c,
-        piece: p,
-        moves,
-        isPremoveDrag: canPre,
-        startX: e.clientX,
-        startY: e.clientY,
-        active: false,
-        ghost: null,
-        hoverEl: null,
-        sourceEl: getSquareEl(r, c)?.querySelector(".piece") || null,
-      };
-    }
-
-    window.addEventListener("pointermove", (e) => {
-      if (!dragState) return;
-      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-      if (!dragState.active && dist > 6) {
-        dragState.active = true;
-        selected = { r: dragState.fr, c: dragState.fc };
-        legalForSelected = dragState.moves;
-        updatePieceInfo(dragState.piece);
-        render();
-
-        dragState.sourceEl = getSquareEl(dragState.fr, dragState.fc)?.querySelector(".piece") || null;
-        if (dragState.sourceEl) dragState.sourceEl.classList.add("piece-dragging-source");
-
-        const sqSize = boardEl.getBoundingClientRect().width / getBoardSize();
-        const ghost = document.createElement("div");
-        ghost.className = `piece drag-ghost ${pieceCssClass(dragState.piece)}`;
-        ghost.style.width = `${sqSize * 0.92}px`;
-        ghost.style.height = `${sqSize * 0.92}px`;
-        ghost.innerHTML = getPieceInnerHtml(dragState.piece);
-        document.body.appendChild(ghost);
-        dragState.ghost = ghost;
-      }
-
-      if (dragState.active && dragState.ghost) {
-        dragState.ghost.style.left = `${e.clientX}px`;
-        dragState.ghost.style.top = `${e.clientY}px`;
-        const targetSq = getSquareFromEvent(e);
-        if (dragState.hoverEl) {
-          dragState.hoverEl.classList.remove("sq-drag-over");
-          dragState.hoverEl = null;
-        }
-        if (targetSq) {
-          const el = getSquareEl(targetSq.r, targetSq.c);
-          if (el) {
-            el.classList.add("sq-drag-over");
-            dragState.hoverEl = el;
-          }
-        }
-      }
-    });
-
-    window.addEventListener("pointerup", async (e) => {
-      if (!dragState) return;
-      const ds = dragState;
-      dragState = null;
-
-      if (ds.hoverEl) ds.hoverEl.classList.remove("sq-drag-over");
-      if (ds.ghost) ds.ghost.remove();
-      if (ds.sourceEl) ds.sourceEl.classList.remove("piece-dragging-source");
-
-      if (!ds.active) return;
-
-      suppressNextClick = true;
-      setTimeout(() => { suppressNextClick = false; }, 0);
-
-      const targetSq = getSquareFromEvent(e);
-      if (targetSq) {
-        const move = ds.moves.find(m => m.tr === targetSq.r && m.tc === targetSq.c);
-        if (move && canIMove() && !ds.isPremoveDrag) {
-          await executeMove(ds.fr, ds.fc, move);
-          return;
-        }
-        if (move && premovesEnabled && isMyPiece(ds.piece) && !canIMove()) {
-          premove = { fr: ds.fr, fc: ds.fc, tr: move.tr, tc: move.tc, promo: null };
-          selected = null;
-          legalForSelected = [];
-          showToast("Премув сохранён");
-          render();
-          return;
-        }
-      }
-      render();
-    });
 
     boardEl.addEventListener("mousedown", (e) => {
       if (!arrowsEnabled || isTouchDevice() || e.pointerType === "touch") return;

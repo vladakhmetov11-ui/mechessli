@@ -58,8 +58,8 @@
       transition: background-color 0.1s ease;
     }
 
-    .sq-light { background-color: #2b2b2b; }
-    .sq-dark  { background-color: #1f1f1f; }
+    .sq-light { background-color: var(--board-light, #2b2b2b); }
+    .sq-dark  { background-color: var(--board-dark, #1f1f1f); }
     .sq-wall  {
       background-color: #080808;
       background-image: repeating-linear-gradient(
@@ -578,6 +578,36 @@
           <input id="setting-sound" type="checkbox" checked class="accent-white w-4 h-4 cursor-pointer" />
         </label>
 
+        <div class="bg-[#121212] border border-[#2a2a2a] rounded-xl px-3.5 py-2.5 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-neutral-200 font-medium">🎚 Громкость звуков</span>
+            <span id="setting-volume-value" class="text-neutral-400 font-mono">80%</span>
+          </div>
+          <input id="setting-volume" type="range" min="0" max="100" value="80" class="w-full accent-white cursor-pointer" />
+        </div>
+
+        <div class="bg-[#121212] border border-[#2a2a2a] rounded-xl px-3.5 py-2.5 space-y-2">
+          <div class="text-neutral-200 font-medium">🎨 Цвета доски</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-board-theme="dark"
+              class="board-theme-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-white text-black border border-white cursor-pointer">
+              Тёмная
+            </button>
+            <button type="button" data-board-theme="green"
+              class="board-theme-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-[#1a1a1a] text-neutral-300 border border-[#333] cursor-pointer">
+              Изумруд
+            </button>
+            <button type="button" data-board-theme="wood"
+              class="board-theme-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-[#1a1a1a] text-neutral-300 border border-[#333] cursor-pointer">
+              Дерево
+            </button>
+            <button type="button" data-board-theme="ocean"
+              class="board-theme-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-[#1a1a1a] text-neutral-300 border border-[#333] cursor-pointer">
+              Океан
+            </button>
+          </div>
+        </div>
+
         <label class="flex items-center justify-between bg-[#121212] border border-[#2a2a2a] rounded-xl px-3.5 py-2.5 cursor-pointer">
           <span class="text-neutral-200 font-medium">✎ Стрелки и подсветка (ПКМ)</span>
           <input id="setting-arrows" type="checkbox" checked class="accent-white w-4 h-4 cursor-pointer" />
@@ -831,77 +861,45 @@
     let justMovedTo = null;
     let lastCaptureAt = null;
     let soundEnabled = true;
+    let soundVolume = 0.8;
+    let boardTheme = "dark";
     let premovesEnabled = true;
     let arrowsEnabled = true;
     let coordsEnabled = true;
     let premove = null;
-    let audioCtx = null;
-    let pendingPromotion = null;
-    let snapshots = [];
-    let viewIndex = -1; // -1 означает актуальную позицию (конец истории)
 
-    const isTouchDevice = () =>
-      window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window || navigator.maxTouchPoints > 0;
-
-    function makeSnapshotFromState(s) {
-      return {
-        board: structuredClone(s.board),
-        turn: s.turn,
-        turnSlot: s.turnSlot,
-        eliminated: [...(s.eliminated || [])],
-        lastMove: s.lastMove ? { ...s.lastMove } : null,
-        movedPrinces: [...(s.movedPrinces || [])],
-        enPassant: s.enPassant ? { ...s.enPassant } : null,
-        castling: s.castling ? { ...s.castling } : null,
-        winner: s.winner || null,
-      };
+    function isTouchDevice() {
+      return (
+        window.matchMedia?.("(pointer: coarse)").matches ||
+        "ontouchstart" in window ||
+        navigator.maxTouchPoints > 0
+      );
     }
 
-    function ensureSnapshotsSynced() {
-      const histLen = (state.history || []).length;
-      if (snapshots.length === 0) {
-        snapshots = [makeSnapshotFromState(createInitialState(state.variant, state.format))];
-      }
-      if (snapshots.length === histLen) {
-        snapshots.push(makeSnapshotFromState(state));
-      } else if (snapshots.length !== histLen + 1) {
-        snapshots = snapshots.slice(0, Math.max(1, histLen + 1));
-        snapshots[histLen] = makeSnapshotFromState(state);
-      }
-    }
+    const BOARD_THEMES = {
+      dark:  { light: "#2b2b2b", dark: "#1f1f1f" },
+      green: { light: "#6f8f72", dark: "#3d5a45" },
+      wood:  { light: "#8c6d4f", dark: "#543d28" },
+      ocean: { light: "#5c7a99", dark: "#2e4359" },
+    };
 
-    function getDisplayedState() {
-      ensureSnapshotsSynced();
-      if (viewIndex < 0 || viewIndex >= snapshots.length - 1) {
-        return state;
-      }
-      const snap = snapshots[viewIndex];
-      return {
-        ...state,
-        ...structuredClone(snap),
-        history: state.history,
-      };
+    function applyBoardTheme(themeKey) {
+      boardTheme = BOARD_THEMES[themeKey] ? themeKey : "dark";
+      const pal = BOARD_THEMES[boardTheme];
+      document.documentElement.style.setProperty("--board-light", pal.light);
+      document.documentElement.style.setProperty("--board-dark", pal.dark);
+      document.querySelectorAll(".board-theme-btn").forEach((btn) => {
+        const active = btn.dataset.boardTheme === boardTheme;
+        btn.className = active
+          ? "board-theme-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-white text-black border border-white cursor-pointer"
+          : "board-theme-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-[#1a1a1a] text-neutral-300 border border-[#333] cursor-pointer";
+      });
     }
-
-    function isViewingHistory() {
-      ensureSnapshotsSynced();
-      return viewIndex >= 0 && viewIndex < snapshots.length - 1;
-    }
-
-    function getAudioCtx() {
-      if (!soundEnabled) return null;
-      if (!audioCtx) {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return null;
-        audioCtx = new Ctx();
-      }
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      return audioCtx;
-    }
-
     function playTone(freq, duration, type = "sine", volume = 0.14, endFreq = null, delay = 0) {
       const ctx = getAudioCtx();
       if (!ctx) return;
+      const scaledVolume = volume * soundVolume;
+      if (scaledVolume <= 0.0005) return;
       const now = ctx.currentTime + delay;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -909,133 +907,12 @@
       osc.frequency.setValueAtTime(freq, now);
       if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(scaledVolume, now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + duration + 0.02);
-    }
-
-    function playSound(kind) {
-      if (!soundEnabled) return;
-      try {
-        if (kind === "move") playTone(260, 0.07, "triangle", 0.12, 160);
-        else if (kind === "capture") {
-          playTone(420, 0.09, "sawtooth", 0.14, 140);
-          playTone(180, 0.12, "square", 0.08, 75, 0.03);
-        } else if (kind === "ranged") {
-          playTone(760, 0.08, "sine", 0.12, 320);
-          playTone(240, 0.1, "triangle", 0.1, 90, 0.05);
-        } else if (kind === "castle") {
-          playTone(300, 0.08, "triangle", 0.12, 380);
-          playTone(400, 0.09, "triangle", 0.12, 480, 0.07);
-        } else if (kind === "check") {
-          playTone(520, 0.14, "sawtooth", 0.12, 440);
-          playTone(660, 0.18, "sawtooth", 0.12, 580, 0.1);
-        } else if (kind === "win") {
-          playTone(440, 0.14, "triangle", 0.14, 440, 0);
-          playTone(554, 0.14, "triangle", 0.14, 554, 0.12);
-          playTone(659, 0.26, "triangle", 0.16, 659, 0.24);
-        }
-      } catch (_) {}
-    }
-
-    function clearAnnotations(syncRemote = true) {
-      if (arrows.length === 0 && highlights.length === 0 && !rightDrag) return;
-      arrows = [];
-      highlights = [];
-      rightDrag = null;
-      renderAnnotations();
-      if (syncRemote && mode === "online") {
-        syncAnnotationsToRoom();
-      }
-    }
-
-    function clearPremove() {
-      premove = null;
-    }
-
-    function getTeamKeyForRole(role = myRole) {
-      if (role === "w" || role === "w1" || role === "w2") return "w";
-      if (role === "b" || role === "b1" || role === "b2") return "b";
-      return role || "s";
-    }
-
-    async function syncAnnotationsToRoom() {
-      if (mode !== "online" || !db || !roomCode || !user) return;
-      const teamKey = getTeamKeyForRole(myRole);
-      if (teamKey !== "w" && teamKey !== "b") return;
-      try {
-        const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
-        await updateDoc(ref, {
-          [`annotations.${teamKey}.${user.uid}`]: {
-            role: myRole,
-            nick: myNick || "Игрок",
-            arrows,
-            highlights,
-            updatedAt: Date.now(),
-          },
-          updatedAt: Date.now(),
-        });
-      } catch (err) {
-        console.error("Failed to sync annotations:", err);
-      }
-    }
-
-    function animateMoveFlight(fr, fc, tr, tc, piece, onDone) {
-      const fromEl = getSquareEl(fr, fc);
-      const toEl = getSquareEl(tr, tc);
-      if (!fromEl || !toEl || !piece || piece === "." || piece === "#") {
-        onDone();
-        return;
-      }
-      const fromRect = fromEl.getBoundingClientRect();
-      const toRect = toEl.getBoundingClientRect();
-      const size = Math.min(fromRect.width, fromRect.height) * 0.92;
-
-      const ghost = document.createElement("div");
-      ghost.className = `piece flying-piece ${isWhite(piece) ? "piece-white" : "piece-black"}`;
-      ghost.style.width = `${size}px`;
-      ghost.style.height = `${size}px`;
-      ghost.style.left = `${fromRect.left + fromRect.width / 2}px`;
-      ghost.style.top = `${fromRect.top + fromRect.height / 2}px`;
-      ghost.innerHTML = getPieceInnerHtml(piece);
-      document.body.appendChild(ghost);
-
-      const srcPiece = fromEl.querySelector(".piece");
-      if (srcPiece) srcPiece.style.visibility = "hidden";
-
-      requestAnimationFrame(() => {
-        ghost.style.left = `${toRect.left + toRect.width / 2}px`;
-        ghost.style.top = `${toRect.top + toRect.height / 2}px`;
-        ghost.style.transform = "translate(-50%, -50%) scale(1)";
-      });
-
-      setTimeout(() => {
-        ghost.remove();
-        onDone();
-      }, 220);
-    }
-
-    function setSelectedVariant(variant) {
-      selectedVariant = variant === "classic" ? "classic" : "fairy";
-      document.querySelectorAll(".variant-btn").forEach((btn) => {
-        const active = btn.dataset.variant === selectedVariant;
-        btn.className = active
-          ? "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
-          : "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
-      });
-    }
-
-    function setSelectedFormat(format) {
-      selectedFormat = format === "ffa4" ? "ffa4" : (format === "2v2" ? "2v2" : "1v1");
-      document.querySelectorAll(".format-btn").forEach((btn) => {
-        const active = btn.dataset.format === selectedFormat;
-        btn.className = active
-          ? "format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
-          : "format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
-      });
     }
 
     function getArrowColor(e) {
@@ -2461,6 +2338,26 @@
     // =========================================================================
     // 5. КОМНАТЫ FIREBASE И ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ
     // =========================================================================
+    function setSelectedVariant(variant) {
+      selectedVariant = variant === "classic" ? "classic" : "fairy";
+      document.querySelectorAll(".variant-btn").forEach((btn) => {
+        const active = btn.dataset.variant === selectedVariant;
+        btn.className = active
+          ? "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
+          : "variant-btn py-2 px-3 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
+      });
+    }
+
+    function setSelectedFormat(format) {
+      selectedFormat = ["1v1", "2v2", "ffa4"].includes(format) ? format : "1v1";
+      document.querySelectorAll(".format-btn").forEach((btn) => {
+        const active = btn.dataset.format === selectedFormat;
+        btn.className = active
+          ? "format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-white text-black border border-white transition cursor-pointer"
+          : "format-btn py-2 px-2 rounded-lg text-xs font-semibold bg-[#121212] text-neutral-300 hover:bg-[#222] border border-[#333] transition cursor-pointer";
+      });
+    }
+
     document.querySelectorAll(".variant-btn").forEach((btn) => {
       btn.addEventListener("click", () => setSelectedVariant(btn.dataset.variant));
     });
@@ -2864,6 +2761,8 @@
     function syncSettingsUI() {
       const preEl = document.getElementById("setting-premove");
       const sndEl = document.getElementById("setting-sound");
+      const volEl = document.getElementById("setting-volume");
+      const volValEl = document.getElementById("setting-volume-value");
       const arrEl = document.getElementById("setting-arrows");
       const crdEl = document.getElementById("setting-coords");
       const preBtn = document.getElementById("btn-premove");
@@ -2871,6 +2770,8 @@
       const hintEl = document.getElementById("desktop-arrow-hint");
       if (preEl) preEl.checked = premovesEnabled;
       if (sndEl) sndEl.checked = soundEnabled;
+      if (volEl) volEl.value = String(Math.round(soundVolume * 100));
+      if (volValEl) volValEl.textContent = `${Math.round(soundVolume * 100)}%`;
       if (arrEl) {
         arrEl.checked = arrowsEnabled && !isTouchDevice();
         arrEl.disabled = isTouchDevice();
@@ -2879,7 +2780,22 @@
       if (preBtn) preBtn.textContent = premovesEnabled ? "⚡ Премувы: ВКЛ" : "⚡ Премувы: ВЫКЛ";
       if (sndBtn) sndBtn.textContent = soundEnabled ? "🔊" : "🔇";
       if (hintEl) hintEl.classList.toggle("hidden", isTouchDevice() || !arrowsEnabled);
+      applyBoardTheme(boardTheme);
     }
+
+    document.getElementById("setting-volume").addEventListener("input", (e) => {
+      const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+      soundVolume = pct / 100;
+      const volValEl = document.getElementById("setting-volume-value");
+      if (volValEl) volValEl.textContent = `${pct}%`;
+    });
+
+    document.querySelectorAll(".board-theme-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyBoardTheme(btn.dataset.boardTheme);
+        showToast(`Тема доски: ${btn.textContent.trim()}`);
+      });
+    });
 
     document.getElementById("btn-open-settings").addEventListener("click", openSettingsModal);
     syncSettingsUI();

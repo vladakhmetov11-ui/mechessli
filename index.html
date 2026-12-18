@@ -2161,7 +2161,19 @@
           else if (k === "R" || k === "H" || k === "C" || k === "M") ok = isOrtho;
           else if (k === "Q" || k === "K" || k === "E" || k === "X" || k === "A" || k === "I" || k === "B") ok = isOrtho || isDiag || isKnight;
           else if (k === "D" || k === "U") ok = isOrtho || isDiag || isKnight;
-          else if (k === "P" || k === "F" || k === "V" || k === "O") ok = Math.max(dr, dc) <= 2;
+          else if (k === "P" || k === "F" || k === "V" || k === "O") {
+            const side = pieceSide(p);
+            const fwd = side === "w" ? -1 : side === "b" ? 1 : 0;
+            if (state.format === "ffa4") {
+              const dir = side === "w" ? [-1, 0] : side === "b" ? [1, 0] : side === "r" ? [0, 1] : [0, -1];
+              ok = (tr === r + dir[0] && tc === c + dir[1]) ||
+                   (tr === r + dir[0] * 2 && tc === c + dir[1] * 2) ||
+                   (Math.abs(tr - r) === 1 && Math.abs(tc - c) === 1);
+            } else {
+              ok = (tc === c && (tr === r + fwd || tr === r + 2 * fwd)) ||
+                   (tr === r + fwd && Math.abs(tc - c) === 1);
+            }
+          }
           else ok = Math.max(dr, dc) <= 3;
           if (ok) out.push({ tr, tc, type: target !== "." ? "capture" : "move" });
         }

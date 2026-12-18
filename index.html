@@ -1829,6 +1829,63 @@
         btn.classList.toggle("cursor-pointer", isOnlineSelectable);
         btn.classList.toggle("cursor-default", !isOnlineSelectable);
       });
+
+      const legalMap = new Map(legalForSelected.map((m) => [`${m.tr},${m.tc}`, m]));
+      const lastMove = state.lastMove;
+      const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
+      const canMoveNow = canIMove();
+
+      for (let vr = 0; vr < size; vr++) {
+        for (let vc = 0; vc < size; vc++) {
+          const r = flipped ? size - 1 - vr : vr;
+          const c = flipped ? size - 1 - vc : vc;
+          const p = state.board[r][c];
+          const sq = document.createElement("div");
+
+          if (p === " ") {
+            sq.className = "sq sq-void";
+            boardEl.appendChild(sq);
+            continue;
+          }
+
+          if (p === "#") {
+            sq.className = "sq sq-wall";
+            boardEl.appendChild(sq);
+            continue;
+          }
+
+          const isLight = (r + c) % 2 === 0;
+          sq.className = `sq ${isLight ? "sq-light" : "sq-dark"}`;
+
+          if (selected && selected.r === r && selected.c === c) {
+            sq.classList.add("sq-selected");
+          }
+          if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) {
+            sq.classList.add(lastMove.tr === r && lastMove.tc === c ? "sq-last-to" : "sq-last-from");
+          }
+          if (lastCaptureAt && lastCaptureAt.r === r && lastCaptureAt.c === c) {
+            sq.classList.add("sq-capture-fx");
+          }
+
+          const moveHint = legalMap.get(`${r},${c}`);
+          if (moveHint) {
+            if (moveHint.type === "ranged") sq.classList.add("hint-ranged");
+            else if (moveHint.type === "capture" || moveHint.type === "enpassant") sq.classList.add("hint-capture");
+            else sq.classList.add("hint-move");
+          }
+
+          if (p !== ".") {
+            const pieceEl = document.createElement("div");
+            pieceEl.className = `piece ${pieceCssClass(p)}`;
+            pieceEl.innerHTML = getPieceInnerHtml(p);
+            if (justMovedTo && justMovedTo.r === r && justMovedTo.c === c) {
+              pieceEl.classList.add("piece-land");
+            }
+            sq.appendChild(pieceEl);
+
+            if (canMoveNow && pieceSide(p) === activeSide && getMovesForPiece(r, c).length > 0) {
+              sq.classList.add("sq-can-drag");
+            }
           }
 
           sq.addEventListener("click", () => {
@@ -1844,6 +1901,83 @@
       }
       justMovedTo = null;
       lastCaptureAt = null;
+
+      // Обновление статуса хода, индикаторов игроков и истории ходов
+      const turnInd = document.getElementById("turn-indicator");
+      const statusEl = document.getElementById("game-status");
+      const roleBadge = document.getElementById("role-badge");
+
+      if (state.winner) {
+        if (state.winner === "draw") {
+          statusEl.textContent = "Ничья (пат)";
+        } else if (state.format === "ffa4") {
+          statusEl.textContent = `Победитель: ${FFA4_LABELS[state.winner] || state.winner}`;
+        } else {
+          statusEl.textContent = state.winner === "w" ? "Победа белых!" : "Победа чёрных!";
+        }
+      } else if (state.format === "ffa4") {
+        const s = state.turnSlot || state.turn || "w";
+        statusEl.textContent = `Ход: ${FFA4_LABELS[s] || s}`;
+        if (turnInd) {
+          turnInd.className = `w-3 h-3 rounded-full border border-neutral-500 shrink-0 ${
+            s === "w" ? "bg-white" : s === "r" ? "bg-red-500" : s === "u" ? "bg-blue-500" : "bg-neutral-900"
+          }`;
+        }
+      } else if (state.format === "2v2") {
+        const slotNames = {
+          w1: "Ход белых (Игрок 1)",
+          b1: "Ход чёрных (Игрок 1)",
+          w2: "Ход белых (Игрок 2)",
+          b2: "Ход чёрных (Игрок 2)",
+        };
+        const slot = state.turnSlot || (state.turn === "w" ? "w1" : "b1");
+        statusEl.textContent = slotNames[slot] || (state.turn === "w" ? "Ход белых" : "Ход чёрных");
+        if (turnInd) {
+          turnInd.className = `w-3 h-3 rounded-full border border-neutral-500 shrink-0 ${state.turn === "w" ? "bg-white" : "bg-neutral-900"}`;
+        }
+      } else {
+        statusEl.textContent = state.turn === "w" ? "Ход белых" : "Ход чёрных";
+        if (turnInd) {
+          turnInd.className = `w-3 h-3 rounded-full border border-neutral-500 shrink-0 ${state.turn === "w" ? "bg-white" : "bg-neutral-900"}`;
+        }
+      }
+
+      if (roleBadge) {
+        if (mode === "local") {
+          roleBadge.textContent = "Локально";
+        } else {
+          const roleLabels = {
+            w: "Вы: Белые",
+            b: "Вы: Чёрные",
+            w1: "Вы: Белые 1",
+            w2: "Вы: Белые 2",
+            b1: "Вы: Чёрные 1",
+            b2: "Вы: Чёрные 2",
+            r: "Вы: Красные",
+            u: "Вы: Синие",
+            s: "Зритель",
+          };
+          roleBadge.textContent = roleLabels[myRole] || `Вы: ${myRole}`;
+        }
+      }
+
+      const logEl = document.getElementById("move-log");
+      const countEl = document.getElementById("move-count");
+      const hist = state.history || [];
+      if (countEl) countEl.textContent = String(hist.length);
+      if (logEl) {
+        if (hist.length === 0) {
+          logEl.innerHTML = `<div class="text-neutral-600 italic">Ходов пока нет</div>`;
+        } else {
+          logEl.innerHTML = hist
+            .map((entry, i) => `<div class="py-0.5 border-b border-[#222]"><span class="text-neutral-500 mr-1.5">${i + 1}.</span>${entry}</div>`)
+            .join("");
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+      }
+
+      renderCoords();
+      renderAnnotations();
     }
 
     function canIMove() {

@@ -2143,38 +2143,55 @@
       if (!isMyPiece(p)) return [];
       const size = getBoardSize();
       const k = pieceKind(p);
+      const side = pieceSide(p);
       const out = [];
+
       for (let tr = 0; tr < size; tr++) {
         for (let tc = 0; tc < size; tc++) {
           if (tr === r && tc === c) continue;
           const target = state.board[tr][tc];
           if (target === "#" || target === " ") continue;
           if (isMyPiece(target)) continue;
+
           const dr = Math.abs(tr - r);
           const dc = Math.abs(tc - c);
           const isOrtho = r === tr || c === tc;
           const isDiag = dr === dc;
           const isKnight = (dr === 2 && dc === 1) || (dr === 1 && dc === 2);
           let ok = false;
-          if (k === "N" || k === "Y") ok = isKnight || isDiag;
-          else if (k === "T") ok = isDiag;
-          else if (k === "R" || k === "H" || k === "C" || k === "M") ok = isOrtho;
-          else if (k === "Q" || k === "K" || k === "E" || k === "X" || k === "A" || k === "I" || k === "B") ok = isOrtho || isDiag || isKnight;
-          else if (k === "D" || k === "U") ok = isOrtho || isDiag || isKnight;
-          else if (k === "P" || k === "F" || k === "V" || k === "O") {
-            const side = pieceSide(p);
-            const fwd = side === "w" ? -1 : side === "b" ? 1 : 0;
+
+          if (k === "P" || k === "F" || k === "V" || k === "O") {
             if (state.format === "ffa4") {
               const dir = side === "w" ? [-1, 0] : side === "b" ? [1, 0] : side === "r" ? [0, 1] : [0, -1];
-              ok = (tr === r + dir[0] && tc === c + dir[1]) ||
-                   (tr === r + dir[0] * 2 && tc === c + dir[1] * 2) ||
-                   (Math.abs(tr - r) === 1 && Math.abs(tc - c) === 1);
+              const capDirs = side === "w" ? [[-1, -1], [-1, 1]]
+                : side === "b" ? [[1, -1], [1, 1]]
+                : side === "r" ? [[-1, 1], [1, 1]]
+                : [[-1, -1], [1, -1]];
+              const isFwd1 = tr === r + dir[0] && tc === c + dir[1] && target === ".";
+              const isFwd2 = tr === r + dir[0] * 2 && tc === c + dir[1] * 2 && target === ".";
+              const isCap = capDirs.some(([cdr, cdc]) => tr === r + cdr && tc === c + cdc && target !== ".");
+              ok = isFwd1 || isFwd2 || isCap;
             } else {
-              ok = (tc === c && (tr === r + fwd || tr === r + 2 * fwd)) ||
-                   (tr === r + fwd && Math.abs(tc - c) === 1);
+              const fwd = side === "w" ? -1 : 1;
+              const isFwd1 = tc === c && tr === r + fwd && target === ".";
+              const isFwd2 = tc === c && tr === r + 2 * fwd && target === ".";
+              const isCap = tr === r + fwd && dc === 1 && target !== ".";
+              ok = isFwd1 || isFwd2 || isCap;
             }
+          } else if (k === "N") {
+            ok = isKnight;
+          } else if (k === "T") {
+            ok = isDiag;
+          } else if (k === "R" || k === "H" || k === "C" || k === "M") {
+            ok = isOrtho;
+          } else if (k === "Q" || k === "K" || k === "E" || k === "X" || k === "A" || k === "I" || k === "B") {
+            ok = isOrtho || isDiag || isKnight;
+          } else if (k === "D" || k === "U") {
+            ok = isOrtho || isDiag || isKnight;
+          } else {
+            ok = Math.max(dr, dc) <= 3;
           }
-          else ok = Math.max(dr, dc) <= 3;
+
           if (ok) out.push({ tr, tc, type: target !== "." ? "capture" : "move" });
         }
       }

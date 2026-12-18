@@ -631,12 +631,13 @@
       </div>
     </div>
   </div>
-
   <!-- Firebase + Логика игры -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const boardEl = document.getElementById("board");
 
     // =========================================================================
     // 1. СПРАВОЧНИК ФИГУР (21 тип)
@@ -867,6 +868,145 @@
     let arrowsEnabled = true;
     let coordsEnabled = true;
     let premove = null;
+    let pendingPromotion = null;
+    let snapshots = [];
+    let viewIndex = -1;
+
+    function makeSnapshotFromState(s) {
+      return {
+        board: structuredClone(s.board),
+        turn: s.turn,
+        turnSlot: s.turnSlot || "w1",
+        eliminated: structuredClone(s.eliminated || []),
+        lastMove: s.lastMove ? structuredClone(s.lastMove) : null,
+        movedPrinces: structuredClone(s.movedPrinces || []),
+        enPassant: s.enPassant ? structuredClone(s.enPassant) : null,
+        castling: s.castling ? structuredClone(s.castling) : null,
+        winner: s.winner || null,
+      };
+    }
+
+    function ensureSnapshotsSynced() {
+      const histLen = (state.history || []).length;
+      if (snapshots.length === 0) {
+        snapshots = [makeSnapshotFromState(state)];
+      }
+      if (snapshots.length === histLen + 1) {
+        snapshots[snapshots.length - 1] = makeSnapshotFromState(state);
+      } else if (snapshots.length < histLen + 1) {
+        while (snapshots.length < histLen + 1) {
+          snapshots.push(makeSnapshotFromState(state));
+        }
+      }
+    }
+
+    function isViewingHistory() {
+      return viewIndex >= 0 && viewIndex < snapshots.length - 1;
+    }
+
+    function getDisplayedState() {
+      if (!isViewingHistory()) return state;
+      const snap = snapshots[viewIndex];
+      if (!snap) return state;
+      return { ...state, ...snap };
+    }
+
+    function getTeamKeyForRole(role) {
+      if (role === "w" || role === "w1" || role === "w2") return "w";
+      if (role === "b" || role === "b1" || role === "b2") return "b";
+      return role;
+    }
+
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!soundEnabled || soundVolume <= 0) return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function playSound(kind) {
+      if (!soundEnabled || soundVolume <= 0) return;
+      if (kind === "move") playTone(260, 0.08, "triangle", 0.12, 160);
+      else if (kind === "capture") {
+        playTone(180, 0.11, "sawtooth", 0.12, 70);
+        playTone(520, 0.07, "triangle", 0.08, 220, 0.02);
+      } else if (kind === "ranged") {
+        playTone(760, 0.11, "sine", 0.1, 280);
+      } else if (kind === "castle") {
+        playTone(250, 0.08, "triangle", 0.1, 330);
+        playTone(340, 0.09, "triangle", 0.1, 420, 0.07);
+      } else if (kind === "check") {
+        playTone(520, 0.14, "sawtooth", 0.11, 390);
+      } else if (kind === "win") {
+        playTone(440, 0.14, "triangle", 0.12, 554, 0);
+        playTone(554, 0.14, "triangle", 0.12, 659, 0.11);
+        playTone(659, 0.28, "triangle", 0.14, 880, 0.22);
+      }
+    }
+
+    function clearPremove() {
+      premove = null;
+    }
+
+    async function syncAnnotationsToRoom() {
+      if (mode !== "online" || !db || !roomCode || !user) return;
+      const teamKey = getTeamKeyForRole(myRole);
+      if (teamKey !== "w" && teamKey !== "b") return;
+      try {
+        const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
+        await updateDoc(ref, {
+          [`annotations.${teamKey}.${user.uid}`]: {
+            role: myRole,
+            nick: myNick || "Игрок",
+            arrows: arrows.slice(0, 40),
+            highlights: highlights.slice(0, 40),
+            updatedAt: Date.now(),
+          },
+        });
+      } catch (err) {
+        console.error("Failed to sync annotations:", err);
+      }
+    }
+
+    function clearAnnotations(sync = true) {
+      arrows = [];
+      highlights = [];
+      rightDrag = null;
+      renderAnnotations();
+      if (sync) syncAnnotationsToRoom();
+    }
+
+    function animateMoveFlight(fr, fc, tr, tc, pieceChar, onDone) {
+      const fromSq = getSquareEl(fr, fc);
+      const toSq = getSquareEl(tr, tc);
+      if (!fromSq || !toSq) {
+        onDone();
+        return;
+      }
+      const fromRect = fromSq.getBoundingClientRect();
+      const toRect = toSq.getBoundingClientRect();
+      const fly = document.createElement("div");
+      fly.className = `piece flying-piece ${pieceCssClass(pieceChar)}`;
+      fly.style.width = `${fromRect.width * 0.92}px`;
+      fly.style.height = `${fromRect.height * 0.92}px`;
+      fly.style.left = `${fromRect.left + fromRect.width / 2}px`;
+      fly.style.top = `${fromRect.top + fromRect.height / 2}px`;
+      fly.innerHTML = getPieceInnerHtml(pieceChar);
+      document.body.appendChild(fly);
+
+      requestAnimationFrame(() => {
+        fly.style.left = `${toRect.left + toRect.width / 2}px`;
+        fly.style.top = `${toRect.top + toRect.height / 2}px`;
+      });
+
+      setTimeout(() => {
+        fly.remove();
+        onDone();
+      }, 220);
+    }
 
     function isTouchDevice() {
       return (
@@ -2800,6 +2940,81 @@
     document.getElementById("btn-open-settings").addEventListener("click", openSettingsModal);
     syncSettingsUI();
 
+    document.getElementById("btn-history-prev")?.addEventListener("click", () => {
+      ensureSnapshotsSynced();
+      const current = isViewingHistory() ? viewIndex : snapshots.length - 1;
+      if (current > 0) {
+        viewIndex = current - 1;
+        selected = null;
+        legalForSelected = [];
+        render();
+      }
+    });
+
+    document.getElementById("btn-history-next")?.addEventListener("click", () => {
+      if (!isViewingHistory()) return;
+      viewIndex = viewIndex + 1 >= snapshots.length - 1 ? -1 : viewIndex + 1;
+      selected = null;
+      legalForSelected = [];
+      render();
+    });
+
+    document.getElementById("btn-history-revert")?.addEventListener("click", async () => {
+      if (!isViewingHistory()) return;
+      const snap = snapshots[viewIndex];
+      if (!snap) return;
+      const targetLen = viewIndex;
+      state = {
+        ...state,
+        board: structuredClone(snap.board),
+        turn: snap.turn,
+        turnSlot: snap.turnSlot,
+        eliminated: structuredClone(snap.eliminated || []),
+        lastMove: snap.lastMove ? structuredClone(snap.lastMove) : null,
+        movedPrinces: structuredClone(snap.movedPrinces || []),
+        enPassant: snap.enPassant ? structuredClone(snap.enPassant) : null,
+        castling: snap.castling ? structuredClone(snap.castling) : null,
+        winner: snap.winner || null,
+        history: (state.history || []).slice(0, targetLen),
+      };
+      snapshots = snapshots.slice(0, targetLen + 1);
+      viewIndex = -1;
+      clearPremove();
+      render();
+      if (mode === "online" && db && roomCode) {
+        try {
+          const ref = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
+          await updateDoc(ref, {
+            boardJson: JSON.stringify(state.board),
+            turn: state.turn,
+            turnSlot: state.turnSlot || "w1",
+            eliminated: state.eliminated || [],
+            history: state.history || [],
+            lastMove: state.lastMove || null,
+            movedPrinces: state.movedPrinces || [],
+            enPassant: state.enPassant || null,
+            castling: state.castling || null,
+            winner: state.winner || null,
+            updatedAt: Date.now(),
+          });
+        } catch (err) {
+          console.error("Failed to revert room:", err);
+        }
+      }
+      showToast(`Партия откатана к ходу ${targetLen}`);
+    });
+
+    document.getElementById("btn-copy-code")?.addEventListener("click", () => {
+      if (!roomCode) return;
+      const tmp = document.createElement("textarea");
+      tmp.value = roomCode;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand("copy");
+      tmp.remove();
+      showToast(`Код ${roomCode} скопирован`);
+    });
+
     document.getElementById("btn-leave-room").addEventListener("click", () => {
       if (unsubRoom) { unsubRoom(); unsubRoom = null; }
       selected = null;
@@ -2809,7 +3024,6 @@
       document.getElementById("lobby-screen").classList.remove("hidden");
     });
 
-    const boardEl = document.getElementById("board");
     boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
 
     function getSquareEl(r, c) {

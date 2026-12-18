@@ -208,6 +208,14 @@
       box-shadow: inset 0 0 0 3px #facc15 !important;
       background-color: rgba(250, 204, 21, 0.16) !important;
     }
+    .sq-premove-from {
+      background-color: rgba(56, 189, 248, 0.22) !important;
+      box-shadow: inset 0 0 0 2px #38bdf8;
+    }
+    .sq-premove-to {
+      background-color: rgba(56, 189, 248, 0.34) !important;
+      box-shadow: inset 0 0 0 2px #0ea5e9;
+    }
     @keyframes pieceLand {
       0%   { transform: scale(1.22); }
       60%  { transform: scale(0.95); }
@@ -346,10 +354,10 @@
       <div class="w-full max-w-[720px] flex items-center justify-between gap-2 px-1">
         <div class="flex items-center gap-2 min-w-0">
           <span id="turn-indicator" class="w-3 h-3 rounded-full bg-white border border-neutral-500 shrink-0"></span>
-          <span id="game-status" class="text-sm sm:text-base font-semibold text-white truncate">Ход белых</span>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <span id="role-badge" class="text-[11px] font-medium px-2.5 py-1 rounded-md bg-[#222] border border-[#333] text-neutral-300">Локально</span>
+          <button id="btn-premove" title="Включить / выключить премувы"
+            class="text-xs px-2.5 py-1 rounded-md bg-[#1e1e1e] hover:bg-[#2a2a2a] border border-[#333] text-neutral-300 cursor-pointer">
+            ⚡ Премувы: ВКЛ
+          </button>
           <button id="btn-sound" title="Включить / выключить звук"
             class="text-xs px-2.5 py-1 rounded-md bg-[#1e1e1e] hover:bg-[#2a2a2a] border border-[#333] text-neutral-300 cursor-pointer">
             🔊
@@ -383,7 +391,7 @@
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm border-2 border-dashed border-amber-500 inline-block"></span> Выстрел лучника</span>
         <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#080808] border border-[#333] inline-block"></span> Стена</span>
       </div>
-      <div class="text-[10px] text-neutral-500 text-center px-2">
+      <div id="desktop-arrow-hint" class="hidden sm:block text-[10px] text-neutral-500 text-center px-2">
         ПКМ: стрелка или подсветка клетки · Shift — зелёный, Alt — синий, Ctrl — красный · ЛКМ: сбросить
       </div>
     </div>
@@ -456,7 +464,21 @@
       <div class="bg-[#181818] border border-[#2c2c2c] rounded-xl p-4 flex-1 flex flex-col min-h-[180px] max-h-[320px]">
         <div class="flex items-center justify-between mb-2">
           <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">История ходов</h3>
-          <span id="move-count" class="text-[11px] text-neutral-500">0</span>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-history-prev" type="button" title="Шаг назад"
+              class="text-[11px] px-2 py-0.5 rounded bg-[#242424] hover:bg-[#323232] border border-[#3a3a3a] text-neutral-200 cursor-pointer disabled:opacity-40">
+              ←
+            </button>
+            <button id="btn-history-next" type="button" title="Шаг вперёд"
+              class="text-[11px] px-2 py-0.5 rounded bg-[#242424] hover:bg-[#323232] border border-[#3a3a3a] text-neutral-200 cursor-pointer disabled:opacity-40">
+              →
+            </button>
+            <button id="btn-history-revert" type="button" title="Откатить партию к просматриваемому ходу"
+              class="hidden text-[11px] px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-200 cursor-pointer">
+              Откатить
+            </button>
+            <span id="move-count" class="text-[11px] text-neutral-500 ml-1">0</span>
+          </div>
         </div>
         <div id="move-log" class="flex-1 overflow-y-auto space-y-1 text-xs font-mono text-neutral-300 pr-1">
           <div class="text-neutral-600 italic">Ходов пока нет</div>
@@ -695,8 +717,61 @@
     let justMovedTo = null;
     let lastCaptureAt = null;
     let soundEnabled = true;
+    let premovesEnabled = true;
+    let premove = null;
     let audioCtx = null;
     let pendingPromotion = null;
+    let snapshots = [];
+    let viewIndex = -1; // -1 означает актуальную позицию (конец истории)
+
+    const isTouchDevice = () =>
+      window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window || navigator.maxTouchPoints > 0;
+
+    function makeSnapshotFromState(s) {
+      return {
+        board: structuredClone(s.board),
+        turn: s.turn,
+        turnSlot: s.turnSlot,
+        eliminated: [...(s.eliminated || [])],
+        lastMove: s.lastMove ? { ...s.lastMove } : null,
+        movedPrinces: [...(s.movedPrinces || [])],
+        enPassant: s.enPassant ? { ...s.enPassant } : null,
+        castling: s.castling ? { ...s.castling } : null,
+        winner: s.winner || null,
+      };
+    }
+
+    function ensureSnapshotsSynced() {
+      const histLen = (state.history || []).length;
+      if (snapshots.length === 0) {
+        snapshots = [makeSnapshotFromState(createInitialState(state.variant, state.format))];
+      }
+      if (snapshots.length === histLen) {
+        snapshots.push(makeSnapshotFromState(state));
+      } else if (snapshots.length !== histLen + 1) {
+        snapshots = snapshots.slice(0, Math.max(1, histLen + 1));
+        snapshots[histLen] = makeSnapshotFromState(state);
+      }
+    }
+
+    function getDisplayedState() {
+      ensureSnapshotsSynced();
+      if (viewIndex < 0 || viewIndex >= snapshots.length - 1) {
+        return state;
+      }
+      const snap = snapshots[viewIndex];
+      return {
+        ...state,
+        ...structuredClone(snap),
+        history: state.history,
+      };
+    }
+
+    function isViewingHistory() {
+      ensureSnapshotsSynced();
+      return viewIndex >= 0 && viewIndex < snapshots.length - 1;
+    }
+
     function getAudioCtx() {
       if (!soundEnabled) return null;
       if (!audioCtx) {
@@ -759,6 +834,10 @@
       if (syncRemote && mode === "online") {
         syncAnnotationsToRoom();
       }
+    }
+
+    function clearPremove() {
+      premove = null;
     }
 
     function getTeamKeyForRole(role = myRole) {
@@ -943,7 +1022,6 @@
 
     function getSquareFromEvent(e) {
       const size = getBoardSize();
-      const boardEl = document.getElementById("board");
       const rect = boardEl.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       const x = e.clientX - rect.left;
@@ -1815,19 +1893,21 @@
     }
 
     function render() {
-      const size = getBoardSize();
-      const boardEl = document.getElementById("board");
+      ensureSnapshotsSynced();
+      const viewing = isViewingHistory();
+      const disp = getDisplayedState();
+      const size = getBoardSize(disp);
       boardEl.style.setProperty("--board-size", String(size));
-      boardEl.classList.toggle("board-classic", state.variant === "classic");
+      boardEl.classList.toggle("board-classic", disp.variant === "classic");
       boardEl.innerHTML = "";
 
       const variantLabel = document.getElementById("game-variant-label");
       if (variantLabel) {
-        if (state.format === "ffa4" || state.variant === "ffa4") {
+        if (disp.format === "ffa4" || disp.variant === "ffa4") {
           variantLabel.textContent = "14×14 · 1×1×1×1";
         } else {
-          const sizeLabel = state.variant === "classic" ? "Обычные 8×8" : "Сказочные 16×16";
-          variantLabel.textContent = state.format === "2v2" ? `${sizeLabel} · 2×2` : sizeLabel;
+          const sizeLabel = disp.variant === "classic" ? "Обычные 8×8" : "Сказочные 16×16";
+          variantLabel.textContent = disp.format === "2v2" ? `${sizeLabel} · 2×2` : sizeLabel;
         }
       }
 
@@ -1877,15 +1957,16 @@
       });
 
       const legalMap = new Map(legalForSelected.map((m) => [`${m.tr},${m.tc}`, m]));
-      const lastMove = state.lastMove;
-      const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
-      const canMoveNow = canIMove();
+      const lastMove = disp.lastMove;
+      const activeSide = disp.format === "ffa4" ? (disp.turnSlot || disp.turn) : disp.turn;
+      const canMoveNow = !viewing && canIMove();
+      const canSetPremove = !viewing && premovesEnabled && !disp.winner && !canMoveNow && canControlAnyPieceForMySide();
 
       for (let vr = 0; vr < size; vr++) {
         for (let vc = 0; vc < size; vc++) {
           const r = flipped ? size - 1 - vr : vr;
           const c = flipped ? size - 1 - vc : vc;
-          const p = state.board[r][c];
+          const p = disp.board[r][c];
           const sq = document.createElement("div");
 
           if (p === " ") {
@@ -1893,9 +1974,9 @@
             boardEl.appendChild(sq);
             continue;
           }
-
           if (p === "#") {
             sq.className = "sq sq-wall";
+            sq.title = "Стена (непроходима)";
             boardEl.appendChild(sq);
             continue;
           }
@@ -1906,127 +1987,144 @@
           if (selected && selected.r === r && selected.c === c) {
             sq.classList.add("sq-selected");
           }
-          if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) {
-            sq.classList.add(lastMove.tr === r && lastMove.tc === c ? "sq-last-to" : "sq-last-from");
+          if (premove) {
+            if (premove.fr === r && premove.fc === c) sq.classList.add("sq-premove-from");
+            if (premove.tr === r && premove.tc === c) sq.classList.add("sq-premove-to");
+          }
+          if (lastMove) {
+            if (lastMove.fr === r && lastMove.fc === c) sq.classList.add("sq-last-from");
+            if (!lastMove.isRanged && lastMove.tr === r && lastMove.tc === c) sq.classList.add("sq-last-to");
           }
           if (lastCaptureAt && lastCaptureAt.r === r && lastCaptureAt.c === c) {
             sq.classList.add("sq-capture-fx");
           }
 
-          const moveHint = legalMap.get(`${r},${c}`);
-          if (moveHint) {
-            if (moveHint.type === "ranged") sq.classList.add("hint-ranged");
-            else if (moveHint.type === "capture" || moveHint.type === "enpassant") sq.classList.add("hint-capture");
+          const lm = legalMap.get(`${r},${c}`);
+          if (lm && (canMoveNow || canSetPremove)) {
+            if (lm.type === "ranged") sq.classList.add("hint-ranged");
+            else if (lm.type === "capture" || lm.type === "enpassant") sq.classList.add("hint-capture");
             else sq.classList.add("hint-move");
           }
 
           if (p !== ".") {
-            const pieceEl = document.createElement("div");
-            pieceEl.className = `piece ${pieceCssClass(p)}`;
-            pieceEl.innerHTML = getPieceInnerHtml(p);
+            const pEl = document.createElement("div");
+            pEl.className = `piece ${pieceCssClass(p)}`;
             if (justMovedTo && justMovedTo.r === r && justMovedTo.c === c) {
-              pieceEl.classList.add("piece-land");
+              pEl.classList.add("piece-land");
             }
-            sq.appendChild(pieceEl);
+            pEl.innerHTML = getPieceInnerHtml(p);
+            sq.appendChild(pEl);
 
-            if (canMoveNow && pieceSide(p) === activeSide && getMovesForPiece(r, c).length > 0) {
+            if ((canMoveNow && pieceSide(p) === activeSide) || (canSetPremove && isMyPiece(p))) {
               sq.classList.add("sq-can-drag");
             }
           }
 
+          sq.addEventListener("pointerdown", (e) => onSquarePointerDown(e, r, c));
           sq.addEventListener("click", () => {
-            if (suppressNextClick) {
-              suppressNextClick = false;
-              return;
-            }
+            if (suppressNextClick) return;
             onSquareClick(r, c);
           });
-          sq.addEventListener("pointerdown", (e) => onSquarePointerDown(e, r, c));
+          sq.addEventListener("mouseenter", () => {
+            if (p !== ".") updatePieceInfo(p);
+          });
+
           boardEl.appendChild(sq);
         }
       }
-      justMovedTo = null;
-      lastCaptureAt = null;
 
-      // Обновление статуса хода, индикаторов игроков и истории ходов
       const turnInd = document.getElementById("turn-indicator");
       const statusEl = document.getElementById("game-status");
       const roleBadge = document.getElementById("role-badge");
 
-      if (state.winner) {
-        if (state.winner === "draw") {
+      if (viewing) {
+        statusEl.textContent = `Просмотр хода ${viewIndex} из ${(state.history || []).length}`;
+      } else if (disp.winner) {
+        if (disp.winner === "draw") {
           statusEl.textContent = "Ничья (пат)";
-        } else if (state.format === "ffa4") {
-          statusEl.textContent = `Победитель: ${FFA4_LABELS[state.winner] || state.winner}`;
-        } else {
-          statusEl.textContent = state.winner === "w" ? "Победа белых!" : "Победа чёрных!";
-        }
-      } else if (state.format === "ffa4") {
-        const s = state.turnSlot || state.turn || "w";
-        statusEl.textContent = `Ход: ${FFA4_LABELS[s] || s}`;
-        if (turnInd) {
-          turnInd.className = `w-3 h-3 rounded-full border border-neutral-500 shrink-0 ${
-            s === "w" ? "bg-white" : s === "r" ? "bg-red-500" : s === "u" ? "bg-blue-500" : "bg-neutral-900"
-          }`;
-        }
-      } else if (state.format === "2v2") {
-        const slotNames = {
-          w1: "Ход белых (Игрок 1)",
-          b1: "Ход чёрных (Игрок 1)",
-          w2: "Ход белых (Игрок 2)",
-          b2: "Ход чёрных (Игрок 2)",
-        };
-        const slot = state.turnSlot || (state.turn === "w" ? "w1" : "b1");
-        statusEl.textContent = slotNames[slot] || (state.turn === "w" ? "Ход белых" : "Ход чёрных");
-        if (turnInd) {
-          turnInd.className = `w-3 h-3 rounded-full border border-neutral-500 shrink-0 ${state.turn === "w" ? "bg-white" : "bg-neutral-900"}`;
-        }
-      } else {
-        statusEl.textContent = state.turn === "w" ? "Ход белых" : "Ход чёрных";
-        if (turnInd) {
-          turnInd.className = `w-3 h-3 rounded-full border border-neutral-500 shrink-0 ${state.turn === "w" ? "bg-white" : "bg-neutral-900"}`;
-        }
+        } else if (disp.format === "ffa4") {
+        const activeSide = disp.turnSlot || disp.turn || "w";
+        if (turnInd) turnInd.style.backgroundColor = activeSide === "w" ? "#ffffff" : activeSide === "r" ? "#ef4444" : activeSide === "b" ? "#18181b" : "#3b82f6";
+        if (statusEl) statusEl.textContent = `Ход: ${FFA4_LABELS[activeSide] || activeSide}`;
+        if (roleBadge) roleBadge.textContent = `Вы: ${FFA4_LABELS[myRole] || "Зритель"}`;
       }
-
-      if (roleBadge) {
-        if (mode === "local") {
-          roleBadge.textContent = "Локально";
-        } else {
-          const roleLabels = {
-            w: "Вы: Белые",
-            b: "Вы: Чёрные",
-            w1: "Вы: Белые 1",
-            w2: "Вы: Белые 2",
-            b1: "Вы: Чёрные 1",
-            b2: "Вы: Чёрные 2",
-            r: "Вы: Красные",
-            u: "Вы: Синие",
-            s: "Зритель",
-          };
-          roleBadge.textContent = roleLabels[myRole] || `Вы: ${myRole}`;
+      } else {
+        const isWhiteTurn = disp.turn === "w";
+        if (turnInd) turnInd.style.backgroundColor = isWhiteTurn ? "#ffffff" : "#18181b";
+        if (statusEl) {
+          if (disp.format === "2v2") {
+            const slotNum = (disp.turnSlot || "").endsWith("2") ? " (Игрок 2)" : " (Игрок 1)";
+            statusEl.textContent = (isWhiteTurn ? "Ход белых" : "Ход чёрных") + slotNum;
+          } else {
+            statusEl.textContent = isWhiteTurn ? "Ход белых" : "Ход чёрных";
+          }
+        }
+        if (roleBadge) {
+          const roleText = myRole === "w" || myRole === "w1" ? "Белые"
+            : myRole === "w2" ? "Белые 2"
+            : myRole === "b" || myRole === "b1" ? "Чёрные"
+            : myRole === "b2" ? "Чёрные 2"
+            : "Зритель";
+          roleBadge.textContent = `Вы: ${roleText}`;
         }
       }
 
       const logEl = document.getElementById("move-log");
       const countEl = document.getElementById("move-count");
-      const hist = state.history || [];
-      if (countEl) countEl.textContent = String(hist.length);
+      const history = state.history || [];
+      if (countEl) countEl.textContent = String(history.length);
       if (logEl) {
-        if (hist.length === 0) {
+        if (history.length === 0) {
           logEl.innerHTML = `<div class="text-neutral-600 italic">Ходов пока нет</div>`;
         } else {
-          logEl.innerHTML = hist
-            .map((entry, i) => `<div class="py-0.5 border-b border-[#222]"><span class="text-neutral-500 mr-1.5">${i + 1}.</span>${entry}</div>`)
-            .join("");
-          logEl.scrollTop = logEl.scrollHeight;
+          const activeIdx = viewing ? viewIndex : history.length;
+          logEl.innerHTML = history.map((entry, idx) => {
+            const step = idx + 1;
+            const isActive = activeIdx === step;
+            return `<button type="button" data-hist-idx="${step}" class="w-full text-left px-2 py-1 rounded ${isActive ? "bg-white/15 text-white" : "hover:bg-white/5 text-neutral-300"} cursor-pointer">${step}. ${entry}</button>`;
+          }).join("");
+          logEl.querySelectorAll("[data-hist-idx]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const targetIdx = Number(btn.dataset.histIdx);
+              selected = null;
+              legalForSelected = [];
+              viewIndex = targetIdx >= snapshots.length - 1 ? -1 : targetIdx;
+              render();
+            });
+          });
         }
       }
+
+      const prevBtn = document.getElementById("btn-history-prev");
+      const nextBtn = document.getElementById("btn-history-next");
+      const revertBtn = document.getElementById("btn-history-revert");
+      const currentIdx = viewing ? viewIndex : history.length;
+      if (prevBtn) prevBtn.disabled = currentIdx <= 0;
+      if (nextBtn) nextBtn.disabled = !viewing;
+      if (revertBtn) revertBtn.classList.toggle("hidden", !viewing);
 
       renderCoords();
       renderAnnotations();
     }
 
+    function isMyPiece(p) {
+      if (!p || p === "." || p === "#" || p === " ") return false;
+      const side = pieceSide(p);
+      if (mode === "local") return true;
+      if (state.format === "ffa4") return myRole === side;
+      if (state.format === "2v2") return getTeamKeyForRole(myRole) === side;
+      return myRole === side;
+    }
+
+    function canControlAnyPieceForMySide() {
+      if (mode === "local") return false;
+      if (state.format === "ffa4") return ["w", "r", "b", "u"].includes(myRole);
+      if (state.format === "2v2") return ["w1", "w2", "b1", "b2"].includes(myRole);
+      return myRole === "w" || myRole === "b";
+    }
+
     function canIMove() {
+      if (isViewingHistory()) return false;
       if (state.winner) return false;
       if (mode === "local") return true;
       if (state.format === "ffa4") {
@@ -2040,42 +2138,100 @@
       return myRole === state.turn;
     }
 
+    function getPremoveCandidates(r, c) {
+      const p = state.board[r][c];
+      if (!isMyPiece(p)) return [];
+      const size = getBoardSize();
+      const k = pieceKind(p);
+      const out = [];
+      for (let tr = 0; tr < size; tr++) {
+        for (let tc = 0; tc < size; tc++) {
+          if (tr === r && tc === c) continue;
+          const target = state.board[tr][tc];
+          if (target === "#" || target === " ") continue;
+          if (isMyPiece(target)) continue;
+          const dr = Math.abs(tr - r);
+          const dc = Math.abs(tc - c);
+          const isOrtho = r === tr || c === tc;
+          const isDiag = dr === dc;
+          const isKnight = (dr === 2 && dc === 1) || (dr === 1 && dc === 2);
+          let ok = false;
+          if (k === "N" || k === "Y") ok = isKnight || isDiag;
+          else if (k === "T") ok = isDiag;
+          else if (k === "R" || k === "H" || k === "C" || k === "M") ok = isOrtho;
+          else if (k === "Q" || k === "K" || k === "E" || k === "X" || k === "A" || k === "I" || k === "B") ok = isOrtho || isDiag || isKnight;
+          else if (k === "D" || k === "U") ok = isOrtho || isDiag || isKnight;
+          else if (k === "P" || k === "F" || k === "V" || k === "O") ok = Math.max(dr, dc) <= 2;
+          else ok = Math.max(dr, dc) <= 3;
+          if (ok) out.push({ tr, tc, type: target !== "." ? "capture" : "move" });
+        }
+      }
+      return out;
+    }
+
+    async function executeMove(fr, fc, move) {
+      const movingPiece = state.board[fr][fc];
+      const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
+      selected = null;
+      legalForSelected = [];
+
+      if (isPromotionMove(fr, fc, move)) {
+        openPromotionDialog(fr, fc, move, (promoCode) => {
+          const next = applyMoveToState(fr, fc, move, promoCode);
+          animateMoveFlight(fr, fc, move.tr, move.tc, movingPiece, async () => {
+            if (wasCapture) lastCaptureAt = { r: move.tr, c: move.tc };
+            await commitState(next, move, wasCapture);
+          });
+        });
+        return;
+      }
+
+      const next = applyMoveToState(fr, fc, move);
+      if (move.type === "ranged") {
+        lastCaptureAt = { r: move.tr, c: move.tc };
+        playSound("ranged");
+        await commitState(next);
+      } else {
+        animateMoveFlight(fr, fc, move.tr, move.tc, movingPiece, async () => {
+          if (wasCapture) lastCaptureAt = { r: move.tr, c: move.tc };
+          await commitState(next, move, wasCapture);
+        });
+      }
+    }
+
+    async function tryExecutePremoveIfMyTurn() {
+      if (!premove || !canIMove()) return;
+      const pm = premove;
+      premove = null;
+      const p = state.board[pm.fr]?.[pm.fc];
+      if (!isMyPiece(p)) return;
+      const legal = getMovesForPiece(pm.fr, pm.fc);
+      const found = legal.find((m) => m.tr === pm.tr && m.tc === pm.tc);
+      if (!found) {
+        showToast("Премув отменён: ход недоступен");
+        render();
+        return;
+      }
+      await executeMove(pm.fr, pm.fc, found);
+    }
+
     async function onSquareClick(r, c) {
-      clearAnnotations();
+      if (!isTouchDevice()) clearAnnotations();
       const p = state.board[r][c];
       if (p === "#") return;
 
       if (selected) {
         const move = legalForSelected.find(m => m.tr === r && m.tc === c);
         if (move && canIMove()) {
-          const fr = selected.r, fc = selected.c;
-          const movingPiece = state.board[fr][fc];
-          const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
+          await executeMove(selected.r, selected.c, move);
+          return;
+        }
+        if (move && !canIMove() && premovesEnabled && canControlAnyPieceForMySide()) {
+          premove = { fr: selected.r, fc: selected.c, tr: r, tc: c, promo: null };
           selected = null;
           legalForSelected = [];
-
-          if (isPromotionMove(fr, fc, move)) {
-            openPromotionDialog(fr, fc, move, (promoCode) => {
-              const next = applyMoveToState(fr, fc, move, promoCode);
-              animateMoveFlight(fr, fc, move.tr, move.tc, movingPiece, async () => {
-                if (wasCapture) lastCaptureAt = { r: move.tr, c: move.tc };
-                await commitState(next, move, wasCapture);
-              });
-            });
-            return;
-          }
-
-          const next = applyMoveToState(fr, fc, move);
-          if (move.type === "ranged") {
-            lastCaptureAt = { r: move.tr, c: move.tc };
-            playSound("ranged");
-            await commitState(next);
-          } else {
-            animateMoveFlight(fr, fc, move.tr, move.tc, movingPiece, async () => {
-              if (wasCapture) lastCaptureAt = { r: move.tr, c: move.tc };
-              await commitState(next, move, wasCapture);
-            });
-          }
+          showToast("Премув сохранён");
+          render();
           return;
         }
       }
@@ -2086,11 +2242,15 @@
         if (canIMove() && pieceSide(p) === activeSide) {
           selected = { r, c };
           legalForSelected = getMovesForPiece(r, c);
+        } else if (!canIMove() && premovesEnabled && isMyPiece(p)) {
+          selected = { r, c };
+          legalForSelected = getPremoveCandidates(r, c);
         } else {
           selected = null;
           legalForSelected = [];
         }
       } else {
+        if (premove) clearPremove();
         selected = null;
         legalForSelected = [];
       }
@@ -2099,6 +2259,7 @@
 
     async function commitState(nextState, moveObj = null, wasCapture = false) {
       clearAnnotations(false);
+      viewIndex = -1;
       if (nextState.lastMove) {
         justMovedTo = { r: nextState.lastMove.tr, c: nextState.lastMove.tc };
       }
@@ -2112,6 +2273,7 @@
         else playSound("move");
       }
       state = nextState;
+      ensureSnapshotsSynced();
       render();
       if (mode === "online" && db && roomCode && user) {
         try {
@@ -2291,6 +2453,7 @@
         }
         teamAnnotationsByRole = nextTeamAnn;
         render();
+        tryExecutePremoveIfMyTurn();
       }, (err) => {
         console.error("Room snapshot error:", err);
         showToast("Ошибка синхронизации комнаты");
@@ -2417,7 +2580,9 @@
       myRole = "w";
       flipped = false;
       state = createInitialState(selectedVariant, selectedFormat);
-      if (selectedFormat === "ffa4") {
+      snapshots = [makeSnapshotFromState(state)];
+      viewIndex = -1;
+      if (state.format === "ffa4") {
         document.getElementById("player-white-name").textContent = "Белые";
         document.getElementById("player-black-name").textContent = "Красные";
         const w2El = document.getElementById("player-white2-name");
@@ -2439,8 +2604,46 @@
       const fresh = createInitialState(state.variant || selectedVariant, state.format || selectedFormat);
       selected = null;
       legalForSelected = [];
+      snapshots = [makeSnapshotFromState(fresh)];
+      viewIndex = -1;
       await commitState(fresh);
       showToast("Новая партия начата");
+    });
+
+    document.getElementById("btn-history-prev").addEventListener("click", () => {
+      ensureSnapshotsSynced();
+      const current = isViewingHistory() ? viewIndex : (state.history || []).length;
+      if (current > 0) {
+        selected = null;
+        legalForSelected = [];
+        viewIndex = current - 1;
+        render();
+      }
+    });
+
+    document.getElementById("btn-history-next").addEventListener("click", () => {
+      ensureSnapshotsSynced();
+      if (!isViewingHistory()) return;
+      selected = null;
+      legalForSelected = [];
+      viewIndex = viewIndex + 1 >= snapshots.length - 1 ? -1 : viewIndex + 1;
+      render();
+    });
+
+    document.getElementById("btn-history-revert").addEventListener("click", async () => {
+      if (!isViewingHistory()) return;
+      const snap = snapshots[viewIndex];
+      if (!snap) return;
+      const reverted = {
+        ...structuredClone(snap),
+        history: (state.history || []).slice(0, viewIndex),
+      };
+      snapshots = snapshots.slice(0, viewIndex + 1);
+      viewIndex = -1;
+      selected = null;
+      legalForSelected = [];
+      await commitState(reverted);
+      showToast(`Партия откачена к ходу ${reverted.history.length}`);
     });
 
     document.getElementById("btn-copy-code").addEventListener("click", () => {
@@ -2449,9 +2652,21 @@
       temp.value = roomCode;
       document.body.appendChild(temp);
       temp.select();
-      document.execCommand("copy");
+      try {
+        document.execCommand("copy");
+        showToast("Код скопирован");
+      } catch (_) {
+        showToast("Не удалось скопировать код");
+      }
       temp.remove();
-      showToast(`Код ${roomCode} скопирован`);
+    });
+
+    document.getElementById("btn-premove").addEventListener("click", (e) => {
+      premovesEnabled = !premovesEnabled;
+      if (!premovesEnabled) clearPremove();
+      e.currentTarget.textContent = premovesEnabled ? "⚡ Премувы: ВКЛ" : "⚡ Премувы: ВЫКЛ";
+      showToast(premovesEnabled ? "Премувы включены" : "Премувы выключены");
+      render();
     });
 
     document.getElementById("btn-sound").addEventListener("click", (e) => {
@@ -2486,13 +2701,15 @@
 
     function onSquarePointerDown(e, r, c) {
       if (e.button !== 0) return;
-      if (!canIMove()) return;
+      if (isViewingHistory() || state.winner) return;
       const p = state.board[r][c];
       if (!p || p === "." || p === "#") return;
       const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
-      if (pieceSide(p) !== activeSide) return;
+      const canNow = canIMove() && pieceSide(p) === activeSide;
+      const canPre = !canIMove() && premovesEnabled && isMyPiece(p);
+      if (!canNow && !canPre) return;
 
-      const moves = getMovesForPiece(r, c);
+      const moves = canNow ? getMovesForPiece(r, c) : getPremoveCandidates(r, c);
       if (moves.length === 0) return;
 
       dragState = {
@@ -2500,6 +2717,7 @@
         fc: c,
         piece: p,
         moves,
+        isPremoveDrag: canPre,
         startX: e.clientX,
         startY: e.clientY,
         active: false,
@@ -2567,27 +2785,16 @@
       const targetSq = getSquareFromEvent(e);
       if (targetSq) {
         const move = ds.moves.find(m => m.tr === targetSq.r && m.tc === targetSq.c);
-        if (move && canIMove()) {
-          const wasCapture = state.board[move.tr][move.tc] !== "." || move.type === "enpassant";
+        if (move && canIMove() && !ds.isPremoveDrag) {
+          await executeMove(ds.fr, ds.fc, move);
+          return;
+        }
+        if (move && premovesEnabled && isMyPiece(ds.piece) && !canIMove()) {
+          premove = { fr: ds.fr, fc: ds.fc, tr: move.tr, tc: move.tc, promo: null };
           selected = null;
           legalForSelected = [];
-
-          if (isPromotionMove(ds.fr, ds.fc, move)) {
-            openPromotionDialog(ds.fr, ds.fc, move, async (promoCode) => {
-              if (wasCapture || move.type === "ranged") {
-                lastCaptureAt = { r: move.tr, c: move.tc };
-              }
-              const next = applyMoveToState(ds.fr, ds.fc, move, promoCode);
-              await commitState(next, move, wasCapture);
-            });
-            return;
-          }
-
-          if (wasCapture || move.type === "ranged") {
-            lastCaptureAt = { r: move.tr, c: move.tc };
-          }
-          const next = applyMoveToState(ds.fr, ds.fc, move);
-          await commitState(next, move, wasCapture);
+          showToast("Премув сохранён");
+          render();
           return;
         }
       }
@@ -2595,6 +2802,7 @@
     });
 
     boardEl.addEventListener("mousedown", (e) => {
+      if (isTouchDevice() || e.pointerType === "touch") return;
       if (e.button === 2) {
         const sq = getSquareFromEvent(e);
         if (!sq) return;
@@ -2606,7 +2814,7 @@
     });
 
     window.addEventListener("mousemove", (e) => {
-      if (!rightDrag) return;
+      if (isTouchDevice() || !rightDrag) return;
       const sq = getSquareFromEvent(e);
       if (!sq) return;
       if (sq.r !== rightDrag.tr || sq.c !== rightDrag.tc) {
@@ -2617,7 +2825,7 @@
     });
 
     window.addEventListener("mouseup", (e) => {
-      if (e.button !== 2 || !rightDrag) return;
+      if (isTouchDevice() || e.button !== 2 || !rightDrag) return;
       const sq = getSquareFromEvent(e) || { r: rightDrag.tr, c: rightDrag.tc };
       const { fr, fc, color } = rightDrag;
       rightDrag = null;

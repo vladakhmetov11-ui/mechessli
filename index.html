@@ -854,6 +854,7 @@
     let legalForSelected = [];
     let dragState = null;
     let suppressNextClick = false;
+    let suppressClickTimer = null;
     let pendingPromotion = null;
     let premovesEnabled = true;
     let premove = null;
@@ -1010,6 +1011,13 @@
         dragState = null;
       }
 
+      // Не блокируем последующий click заранее — включаем подавление только при реальном drag
+      suppressNextClick = false;
+      if (suppressClickTimer) {
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = null;
+      }
+
       dragState = {
         pointerId: e.pointerId,
         fr: r,
@@ -1029,11 +1037,8 @@
     window.addEventListener("pointermove", (e) => {
       if (!dragState) return;
       if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
-      if (e.pointerType === "touch" || dragState.active) {
-        e.preventDefault();
-      }
       const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-      if (!dragState.active && dist > 6) {
+      if (!dragState.active && dist > 10) {
         dragState.active = true;
         selected = { r: dragState.fr, c: dragState.fc };
         legalForSelected = dragState.moves;
@@ -1053,9 +1058,14 @@
         dragState.ghost = ghost;
       }
 
-      if (dragState.active && dragState.ghost) {
-        dragState.ghost.style.left = `${e.clientX}px`;
-        dragState.ghost.style.top = `${e.clientY}px`;
+      if (dragState.active) {
+        if (e.pointerType === "touch") {
+          e.preventDefault();
+        }
+        if (dragState.ghost) {
+          dragState.ghost.style.left = `${e.clientX}px`;
+          dragState.ghost.style.top = `${e.clientY}px`;
+        }
         const targetSq = getSquareFromEvent(e);
         if (dragState.hoverEl) {
           dragState.hoverEl.classList.remove("sq-drag-over");
@@ -1079,16 +1089,28 @@
 
       cleanupDragState(ds);
 
+      // Если это был обычный клик/тап (без перетаскивания), даём сработать onSquareClick
       if (!ds.active || cancelled) {
-        render();
         return;
       }
 
       suppressNextClick = true;
-      setTimeout(() => { suppressNextClick = false; }, 120);
+      if (suppressClickTimer) clearTimeout(suppressClickTimer);
+      suppressClickTimer = setTimeout(() => {
+        suppressNextClick = false;
+        suppressClickTimer = null;
+      }, 140);
 
       const targetSq = getSquareFromEvent(e);
       if (targetSq) {
+        // Отпускание на ту же клетку оставляет фигуру выбранной для хода кликом
+        if (targetSq.r === ds.fr && targetSq.c === ds.fc) {
+          selected = { r: ds.fr, c: ds.fc };
+          legalForSelected = ds.moves;
+          updatePieceInfo(ds.piece);
+          render();
+          return;
+        }
         const move = ds.moves.find(m => m.tr === targetSq.r && m.tc === targetSq.c);
         if (move && canIMove() && !ds.isPremoveDrag) {
           await executeMove(ds.fr, ds.fc, move);

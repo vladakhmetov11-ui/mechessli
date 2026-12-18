@@ -2418,14 +2418,14 @@
       if (mode === "local") return true;
       if (state.format === "ffa4") return myRole === side;
       if (state.format === "2v2") return getTeamKeyForRole(myRole) === side;
-      return myRole === side;
+      return getTeamKeyForRole(myRole) === side;
     }
 
     function canControlAnyPieceForMySide() {
       if (mode === "local") return false;
       if (state.format === "ffa4") return ["w", "r", "b", "u"].includes(myRole);
-      if (state.format === "2v2") return ["w1", "w2", "b1", "b2"].includes(myRole);
-      return myRole === "w" || myRole === "b";
+      if (state.format === "2v2") return ["w1", "w2", "b1", "b2", "w", "b"].includes(myRole);
+      return ["w", "b", "w1", "b1"].includes(myRole);
     }
 
     function canIMove() {
@@ -2440,7 +2440,7 @@
         const myTeam = getTeamKeyForRole(myRole);
         return myTeam === state.turn;
       }
-      return myRole === state.turn;
+      return getTeamKeyForRole(myRole) === state.turn;
     }
 
     function getPremoveCandidates(r, c) {

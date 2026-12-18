@@ -222,19 +222,18 @@
       box-shadow: inset 0 0 0 2px #0ea5e9;
     }
     @keyframes pieceLand {
-      0%   { transform: scale(1.22); }
-      60%  { transform: scale(0.95); }
+      0%   { transform: scale(1); }
       100% { transform: scale(1); }
     }
     .piece-land {
-      animation: pieceLand 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+      animation: none !important;
     }
     @keyframes capturePulse {
-      0%   { box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0.9); background-color: rgba(239, 68, 68, 0.38); }
-      100% { box-shadow: inset 0 0 0 14px rgba(239, 68, 68, 0); background-color: transparent; }
+      0%   { box-shadow: none; background-color: transparent; }
+      100% { box-shadow: none; background-color: transparent; }
     }
     .sq-capture-fx {
-      animation: capturePulse 0.36s ease-out;
+      animation: none !important;
     }
     .flying-piece {
       position: fixed;
@@ -1018,6 +1017,11 @@
         suppressClickTimer = null;
       }
 
+      // На тач-устройствах приоритет у простого тапа (выбор -> ход), а не у drag
+      if (e.pointerType === "touch") {
+        return;
+      }
+
       dragState = {
         pointerId: e.pointerId,
         fr: r,
@@ -1093,13 +1097,14 @@
       if (!ds.active || cancelled) {
         return;
       }
-
-      suppressNextClick = true;
-      if (suppressClickTimer) clearTimeout(suppressClickTimer);
-      suppressClickTimer = setTimeout(() => {
-        suppressNextClick = false;
-        suppressClickTimer = null;
-      }, 140);
+      if (ds.active) {
+        suppressNextClick = true;
+        if (suppressClickTimer) clearTimeout(suppressClickTimer);
+        suppressClickTimer = setTimeout(() => {
+          suppressNextClick = false;
+          suppressClickTimer = null;
+        }, 120);
+      }
 
       const targetSq = getSquareFromEvent(e);
       if (targetSq) {
@@ -2263,6 +2268,11 @@
       const canMoveNow = !viewing && canIMove();
       const canSetPremove = !viewing && premovesEnabled && !disp.winner && !canMoveNow && canControlAnyPieceForMySide();
 
+      if (selected && (!disp.board[selected.r] || !disp.board[selected.r][selected.c] || disp.board[selected.r][selected.c] === "." || disp.board[selected.r][selected.c] === "#")) {
+        selected = null;
+        legalForSelected = [];
+      }
+
       for (let vr = 0; vr < size; vr++) {
         for (let vc = 0; vc < size; vc++) {
           const r = flipped ? size - 1 - vr : vr;
@@ -2310,9 +2320,6 @@
           if (p !== ".") {
             const pEl = document.createElement("div");
             pEl.className = `piece ${pieceCssClass(p)}`;
-            if (justMovedTo && justMovedTo.r === r && justMovedTo.c === c) {
-              pEl.classList.add("piece-land");
-            }
             pEl.innerHTML = getPieceInnerHtml(p);
             sq.appendChild(pEl);
 
@@ -2322,8 +2329,12 @@
           }
 
           sq.addEventListener("pointerdown", (e) => onSquarePointerDown(e, r, c));
-          sq.addEventListener("click", () => {
-            if (suppressNextClick) return;
+          sq.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (suppressNextClick) {
+              suppressNextClick = false;
+              return;
+            }
             onSquareClick(r, c);
           });
           sq.addEventListener("mouseenter", () => {
@@ -2417,15 +2428,13 @@
       const side = pieceSide(p);
       if (mode === "local") return true;
       if (state.format === "ffa4") return myRole === side;
-      if (state.format === "2v2") return getTeamKeyForRole(myRole) === side;
       return getTeamKeyForRole(myRole) === side;
     }
 
     function canControlAnyPieceForMySide() {
       if (mode === "local") return false;
       if (state.format === "ffa4") return ["w", "r", "b", "u"].includes(myRole);
-      if (state.format === "2v2") return ["w1", "w2", "b1", "b2", "w", "b"].includes(myRole);
-      return ["w", "b", "w1", "b1"].includes(myRole);
+      return ["w", "b", "w1", "w2", "b1", "b2"].includes(myRole);
     }
 
     function canIMove() {
@@ -2436,11 +2445,9 @@
         const activeSlot = state.turnSlot || state.turn || "w";
         return myRole === activeSlot;
       }
-      if (state.format === "2v2") {
-        const myTeam = getTeamKeyForRole(myRole);
-        return myTeam === state.turn;
-      }
-      return getTeamKeyForRole(myRole) === state.turn;
+      const myTeam = getTeamKeyForRole(myRole);
+      if (!myTeam) return false;
+      return myTeam === state.turn;
     }
 
     function getPremoveCandidates(r, c) {
@@ -2751,25 +2758,31 @@
       if (p === "#" || p === " ") return;
 
       if (selected) {
+        // Если нажали на ту же выделенную фигуру — оставляем выделение (или снимаем только при повторном тапе без ходов)
         const move = legalForSelected.find(m => m.tr === r && m.tc === c);
-        if (move && canIMove()) {
-          await executeMove(selected.r, selected.c, move);
-          return;
-        }
-        if (move && !canIMove() && premovesEnabled && canControlAnyPieceForMySide()) {
-          premove = { fr: selected.r, fc: selected.c, tr: r, tc: c, promo: null };
-          selected = null;
-          legalForSelected = [];
-          showToast("Премув сохранён");
-          render();
-          return;
+        if (move) {
+          if (canIMove()) {
+            await executeMove(selected.r, selected.c, move);
+            return;
+          }
+          if (premovesEnabled && canControlAnyPieceForMySide()) {
+            premove = { fr: selected.r, fc: selected.c, tr: r, tc: c, promo: null };
+            selected = null;
+            legalForSelected = [];
+            showToast("Премув сохранён");
+            render();
+            return;
+          }
         }
       }
 
       if (p !== ".") {
         updatePieceInfo(p);
+        const side = pieceSide(p);
         const activeSide = state.format === "ffa4" ? (state.turnSlot || state.turn) : state.turn;
-        if (canIMove() && pieceSide(p) === activeSide) {
+        const canSelectNow = canIMove() && (mode === "local" ? side === activeSide : (state.format === "ffa4" ? side === activeSide : getTeamKeyForRole(myRole) === side && side === state.turn));
+
+        if (canSelectNow) {
           selected = { r, c };
           legalForSelected = getMovesForPiece(r, c);
         } else if (!canIMove() && premovesEnabled && isMyPiece(p)) {
